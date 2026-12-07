@@ -1,0 +1,155 @@
+package com.ajoring.api.account;
+
+import com.ajoring.api.account.dto.AccountResponse;
+import com.ajoring.api.account.dto.MoneyRequest;
+import com.ajoring.api.account.dto.StatementLineResponse;
+import com.ajoring.api.account.dto.TransactionReceipt;
+import com.ajoring.api.audit.AuditService;
+import com.ajoring.api.ledger.LedgerService;
+import com.ajoring.api.ledger.Transfer;
+import com.ajoring.api.ledger.TransferType;
+import com.ajoring.api.member.MemberService;
+import com.ajoring.api.member.dto.MemberResponse;
+import com.ajoring.api.shared.error.BusinessException;
+import com.ajoring.api.shared.error.ConflictException;
+import com.ajoring.api.shared.error.ErrorCode;
+import com.ajoring.api.shared.error.NotFoundException;
+import com.ajoring.api.shared.security.AuthPrincipal;
+import com.ajoring.api.shared.web.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class AccountService {
+
+    private static final Set<String> STAFF_ROLES = Set.of("TELLER", "LOAN_OFFICER", "ADMIN", "AUDITOR");
+    private static final Set<AccountType> MEMBER_OPENABLE = Set.of(AccountType.SAVINGS, AccountType.SHARES);
+
+    private final AccountRepository accounts;
+    private final AccountMapper mapper;
+    private final NubanGenerator nuban;
+    private final MemberService members;
+    private final LedgerService ledger;
+    private final AuditService audit;
+
+    public AccountService(AccountRepository accounts, AccountMapper mapper, NubanGenerator nuban,
+                          MemberService members, LedgerService ledger, AuditService audit) {
+        this.accounts = accounts;
+        this.mapper = mapper;
+        this.nuban = nuban;
+        this.members = members;
+        this.ledger = ledger;
+        this.audit = audit;
+    }
+
+    @Transactional
+    public AccountResponse openMyAccount(AuthPrincipal caller, AccountType type) {
+        if (!MEMBER_OPENABLE.contains(type)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "You can only open a SAVINGS or SHARES account");
+        }
+        MemberResponse me = members.getMyProfile(caller);
+        if (!"APPROVED".equals(me.kycStatus())) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "Complete KYC verification before opening an account");
+        }
+        if (accounts.existsByMemberIdAndType(me.id(), type)) {
+            throw new ConflictException("You already have a " + type + " account");
+        }
+        Account account = Account.openForMember(nextAccountNo(), me.id(), type);
+        accounts.save(account);
+        return mapper.toResponse(account);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<AccountResponse> listMyAccounts(AuthPrincipal caller) {
+        MemberResponse me = members.getMyProfile(caller);
+        var list = accounts.findByMemberIdOrderByCreatedAtAsc(me.id()).stream().map(mapper::toResponse).toList();
+        return new PageResponse<>(list, 0, list.size(), list.size(), 1);
+    }
+
+    @Transactional(readOnly = true)
+    public AccountResponse getAccount(AuthPrincipal caller, Long id) {
+        return mapper.toResponse(requireAccessibleAccount(caller, id));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<StatementLineResponse> statement(AuthPrincipal caller, Long id, Pageable pageable) {
+        requireAccessibleAccount(caller, id);
+        var page = ledger.statement(id, pageable).map(mapper::toResponse);
+        return PageResponse.from(page);
+    }
+
+    @PreAuthorize("hasAnyRole('TELLER','ADMIN')")
+    @Transactional
+    public TransactionReceipt deposit(AuthPrincipal caller, Long accountId, MoneyRequest request) {
+        Account account = requireMemberAccount(accountId);
+        Account glCash = glAccount(AccountType.GL_CASH);
+        Transfer transfer = ledger.post(new LedgerService.Posting(
+                glCash.getId(), account.getId(), request.amount(), TransferType.DEPOSIT,
+                request.narration(), caller.userId()));
+        audit.record(caller.userId(), "DEPOSIT", "account", account.getId(),
+                Map.of("amount", request.amount()), Map.of("reference", transfer.getReference()));
+        return receipt(transfer, reloadBalance(accountId));
+    }
+
+    @PreAuthorize("hasAnyRole('TELLER','ADMIN')")
+    @Transactional
+    public TransactionReceipt withdraw(AuthPrincipal caller, Long accountId, MoneyRequest request) {
+        Account account = requireMemberAccount(accountId);
+        Account glCash = glAccount(AccountType.GL_CASH);
+        Transfer transfer = ledger.post(new LedgerService.Posting(
+                account.getId(), glCash.getId(), request.amount(), TransferType.WITHDRAWAL,
+                request.narration(), caller.userId()));
+        audit.record(caller.userId(), "WITHDRAWAL", "account", account.getId(),
+                Map.of("amount", request.amount()), Map.of("reference", transfer.getReference()));
+        return receipt(transfer, reloadBalance(accountId));
+    }
+
+    // --- helpers ---
+
+    private Account requireAccessibleAccount(AuthPrincipal caller, Long id) {
+        Account account = accounts.findById(id).orElseThrow(() -> new NotFoundException("Account not found"));
+        if (isStaff(caller)) {
+            return account;
+        }
+        MemberResponse me = members.getMyProfile(caller);
+        if (account.getMemberId() == null || !account.getMemberId().equals(me.id())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "You may only access your own accounts");
+        }
+        return account;
+    }
+
+    private Account requireMemberAccount(Long id) {
+        Account account = accounts.findById(id).orElseThrow(() -> new NotFoundException("Account not found"));
+        if (!account.getType().isMemberAccount()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Not a member account");
+        }
+        return account;
+    }
+
+    private Account glAccount(AccountType type) {
+        return accounts.findByType(type)
+                .orElseThrow(() -> new IllegalStateException("Missing GL account: " + type));
+    }
+
+    private BigDecimal reloadBalance(Long accountId) {
+        return accounts.findById(accountId).map(Account::getBalance).orElse(BigDecimal.ZERO);
+    }
+
+    private static TransactionReceipt receipt(Transfer t, BigDecimal balance) {
+        return new TransactionReceipt(t.getReference(), t.getType(), t.getAmount(), balance, t.getCreatedAt());
+    }
+
+    private String nextAccountNo() {
+        return nuban.forSerial(accounts.nextAccountSerial());
+    }
+
+    private static boolean isStaff(AuthPrincipal caller) {
+        return caller.roles().stream().anyMatch(STAFF_ROLES::contains);
+    }
+}
