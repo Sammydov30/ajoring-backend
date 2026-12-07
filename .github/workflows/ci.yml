@@ -16,7 +16,13 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build and test
-        run: ./mvnw -B verify          # unit + integration tests (Docker preinstalled, so Testcontainers works)
+        env:
+          # ubuntu-latest has Docker preinstalled, but Testcontainers 1.20.x can
+          # misdetect the context (DockerDesktop strategy NPE). Point it at the
+          # Unix socket explicitly so integration tests find the daemon.
+          DOCKER_HOST: unix:///var/run/docker.sock
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./mvnw -B verify          # unit + integration tests against real PostgreSQL
       - uses: actions/upload-artifact@v4
         if: always()
         with:
