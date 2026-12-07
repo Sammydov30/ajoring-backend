@@ -12,7 +12,7 @@ import org.testcontainers.utility.DockerImageName;
  * run against the same database engine as production.
  */
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
 
     @Bean
     @ServiceConnection
