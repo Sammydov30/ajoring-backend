@@ -21,9 +21,12 @@ jobs:
           # misdetect the context (DockerDesktop strategy NPE). Point it at the
           # Unix socket explicitly so integration tests find the daemon.
           DOCKER_HOST: unix:///var/run/docker.sock
-          # docker-java defaults to API 1.32, which the runner's daemon rejects
-          # ("client version 1.32 is too old; minimum is 1.40"). Pin a modern one.
-          DOCKER_API_VERSION: "1.43"
+          # Testcontainers' shaded docker-java falls back to API 1.32 when none is
+          # set, which the runner's daemon rejects (minimum 1.40). It reads the
+          # version from the 'api.version' system property, so pass it to the
+          # surefire-forked JVM via JAVA_TOOL_OPTIONS (not the DOCKER_API_VERSION
+          # env var, which the shaded config does not read).
+          JAVA_TOOL_OPTIONS: "-Dapi.version=1.43"
           TESTCONTAINERS_RYUK_DISABLED: "true"
         run: ./mvnw -B verify          # unit + integration tests against real PostgreSQL
       - uses: actions/upload-artifact@v4
