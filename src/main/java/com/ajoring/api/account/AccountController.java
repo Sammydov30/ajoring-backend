@@ -5,6 +5,7 @@ import com.ajoring.api.account.dto.MoneyRequest;
 import com.ajoring.api.account.dto.OpenAccountRequest;
 import com.ajoring.api.account.dto.StatementLineResponse;
 import com.ajoring.api.account.dto.TransactionReceipt;
+import com.ajoring.api.account.dto.TransferRequest;
 import com.ajoring.api.shared.security.AuthPrincipal;
 import com.ajoring.api.shared.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -68,15 +70,27 @@ public class AccountController {
     @Operation(summary = "Deposit cash into a member account (teller/admin)")
     public TransactionReceipt deposit(@AuthenticationPrincipal AuthPrincipal caller,
                                       @PathVariable Long id,
+                                      @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                       @Valid @RequestBody MoneyRequest request) {
-        return accountService.deposit(caller, id, request);
+        return accountService.deposit(caller, id, request, idempotencyKey);
     }
 
     @PostMapping("/{id}/withdrawal")
     @Operation(summary = "Withdraw cash from a member account (teller/admin)")
     public TransactionReceipt withdraw(@AuthenticationPrincipal AuthPrincipal caller,
                                        @PathVariable Long id,
+                                       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                        @Valid @RequestBody MoneyRequest request) {
-        return accountService.withdraw(caller, id, request);
+        return accountService.withdraw(caller, id, request, idempotencyKey);
+    }
+
+    @PostMapping("/{id}/transfer")
+    @Operation(summary = "Transfer money from the caller's account to another member's account (by NUBAN). "
+            + "Send an Idempotency-Key header to make a retry safe.")
+    public TransactionReceipt transfer(@AuthenticationPrincipal AuthPrincipal caller,
+                                       @PathVariable Long id,
+                                       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                       @Valid @RequestBody TransferRequest request) {
+        return accountService.transfer(caller, id, request, idempotencyKey);
     }
 }

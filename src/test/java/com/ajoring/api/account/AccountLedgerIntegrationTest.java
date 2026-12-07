@@ -4,6 +4,7 @@ import com.ajoring.api.TestcontainersConfiguration;
 import com.ajoring.api.auth.Role;
 import com.ajoring.api.auth.User;
 import com.ajoring.api.auth.UserRepository;
+import com.ajoring.api.idempotency.IdempotencyRepository;
 import com.ajoring.api.ledger.LedgerEntryRepository;
 import com.ajoring.api.ledger.LedgerService;
 import com.ajoring.api.ledger.TransferRepository;
@@ -37,9 +38,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Milestone 3 — the money core. Verifies account opening, deposit/withdrawal,
- * the statement, authorization, and (the headline) that the double-entry ledger
- * keeps SUM(debits) = SUM(credits) and conserves money even under concurrency.
+ * The money core (milestones 3–4). Verifies account opening, deposit/withdrawal,
+ * the statement, authorization, member-to-member transfers, Idempotency-Key
+ * replay/conflict, and (the headline) that the double-entry ledger keeps
+ * SUM(debits) = SUM(credits) and conserves money even under concurrency.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -52,6 +54,7 @@ class AccountLedgerIntegrationTest {
     @Autowired AccountRepository accountRepository;
     @Autowired LedgerEntryRepository ledgerEntryRepository;
     @Autowired TransferRepository transferRepository;
+    @Autowired IdempotencyRepository idempotencyRepository;
     @Autowired LedgerService ledgerService;
     @Autowired NubanGenerator nubanGenerator;
     @Autowired PasswordEncoder passwordEncoder;
@@ -66,7 +69,8 @@ class AccountLedgerIntegrationTest {
     @BeforeEach
     void clean() {
         // Keep the seeded GL accounts; remove everything created by prior tests,
-        // in FK order: ledger entries, then transfers, then member accounts.
+        // in FK order: idempotency keys, ledger entries, transfers, member accounts.
+        idempotencyRepository.deleteAll();
         ledgerEntryRepository.deleteAll();
         transferRepository.deleteAll();
         accountRepository.deleteAll(accountRepository.findAll().stream()
@@ -189,6 +193,93 @@ class AccountLedgerIntegrationTest {
         assertLedgerBalanced();
     }
 
+    @Test
+    void member_transfers_to_another_member_updates_both_balances() throws Exception {
+        String alice = approvedMemberToken("alice-xfer@ajoring.test");
+        long aliceId = openAccount(alice, "SAVINGS");
+        deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
+
+        String bob = approvedMemberToken("bob-xfer@ajoring.test");
+        long bobId = openAccount(bob, "SAVINGS");
+        String bobNo = accountNoOf(bobId, bob);
+
+        transfer(alice, aliceId, bobNo, "300.00", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type", is("TRANSFER")))
+                .andExpect(jsonPath("$.reference", org.hamcrest.Matchers.startsWith("TRF-")));
+
+        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("700.00");
+        assertThat(accountRepository.findById(bobId).orElseThrow().getBalance()).isEqualByComparingTo("300.00");
+        assertLedgerBalanced();
+    }
+
+    @Test
+    void transfer_with_idempotency_key_is_safe_to_retry() throws Exception {
+        String alice = approvedMemberToken("alice-idem@ajoring.test");
+        long aliceId = openAccount(alice, "SAVINGS");
+        deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
+
+        String bob = approvedMemberToken("bob-idem@ajoring.test");
+        long bobId = openAccount(bob, "SAVINGS");
+        String bobNo = accountNoOf(bobId, bob);
+
+        String key = "transfer-key-001";
+        String first = transfer(alice, aliceId, bobNo, "200.00", key)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String firstRef = objectMapper.readTree(first).get("reference").asText();
+
+        // Retry with the same key and body: same response, money moved only once.
+        String second = transfer(alice, aliceId, bobNo, "200.00", key)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(objectMapper.readTree(second).get("reference").asText()).isEqualTo(firstRef);
+
+        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("800.00");
+        assertThat(accountRepository.findById(bobId).orElseThrow().getBalance()).isEqualByComparingTo("200.00");
+        assertThat(transferRepository.count()).isEqualTo(2); // 1 seed deposit + 1 transfer, not 2 transfers
+        assertLedgerBalanced();
+    }
+
+    @Test
+    void idempotency_key_reuse_with_a_different_body_is_a_conflict() throws Exception {
+        String alice = approvedMemberToken("alice-conf@ajoring.test");
+        long aliceId = openAccount(alice, "SAVINGS");
+        deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
+
+        String bob = approvedMemberToken("bob-conf@ajoring.test");
+        long bobId = openAccount(bob, "SAVINGS");
+        String bobNo = accountNoOf(bobId, bob);
+
+        String key = "transfer-key-002";
+        transfer(alice, aliceId, bobNo, "200.00", key).andExpect(status().isOk());
+
+        // Same key, different amount: rejected, and nothing extra is moved.
+        transfer(alice, aliceId, bobNo, "300.00", key)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code", is("CONFLICT")));
+
+        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("800.00");
+        assertLedgerBalanced();
+    }
+
+    @Test
+    void member_cannot_transfer_from_another_members_account() throws Exception {
+        String alice = approvedMemberToken("alice-auth@ajoring.test");
+        long aliceId = openAccount(alice, "SAVINGS");
+        deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
+
+        String bob = approvedMemberToken("bob-auth@ajoring.test");
+        long bobId = openAccount(bob, "SAVINGS");
+        String bobNo = accountNoOf(bobId, bob);
+
+        // Bob tries to move money OUT of Alice's account.
+        transfer(bob, aliceId, bobNo, "100.00", null)
+                .andExpect(status().isForbidden());
+
+        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("1000.00");
+    }
+
     // --- helpers ---
 
     private void assertLedgerBalanced() {
@@ -244,6 +335,26 @@ class AccountLedgerIntegrationTest {
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\":" + amount + "}"));
+    }
+
+    private String accountNoOf(long id, String token) throws Exception {
+        String json = mockMvc.perform(get("/api/v1/accounts/" + id)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(json).get("accountNo").asText();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions transfer(
+            String token, long fromId, String toAccountNo, String amount, String idempotencyKey) throws Exception {
+        var request = post("/api/v1/accounts/" + fromId + "/transfer")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"toAccountNo\":\"" + toAccountNo + "\",\"amount\":" + amount + "}");
+        if (idempotencyKey != null) {
+            request = request.header("Idempotency-Key", idempotencyKey);
+        }
+        return mockMvc.perform(request);
     }
 
     private void register(String email) throws Exception {

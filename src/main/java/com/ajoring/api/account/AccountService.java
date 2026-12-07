@@ -4,7 +4,9 @@ import com.ajoring.api.account.dto.AccountResponse;
 import com.ajoring.api.account.dto.MoneyRequest;
 import com.ajoring.api.account.dto.StatementLineResponse;
 import com.ajoring.api.account.dto.TransactionReceipt;
+import com.ajoring.api.account.dto.TransferRequest;
 import com.ajoring.api.audit.AuditService;
+import com.ajoring.api.idempotency.IdempotencyService;
 import com.ajoring.api.ledger.LedgerService;
 import com.ajoring.api.ledger.Transfer;
 import com.ajoring.api.ledger.TransferType;
@@ -37,15 +39,18 @@ public class AccountService {
     private final MemberService members;
     private final LedgerService ledger;
     private final AuditService audit;
+    private final IdempotencyService idempotency;
 
     public AccountService(AccountRepository accounts, AccountMapper mapper, NubanGenerator nuban,
-                          MemberService members, LedgerService ledger, AuditService audit) {
+                          MemberService members, LedgerService ledger, AuditService audit,
+                          IdempotencyService idempotency) {
         this.accounts = accounts;
         this.mapper = mapper;
         this.nuban = nuban;
         this.members = members;
         this.ledger = ledger;
         this.audit = audit;
+        this.idempotency = idempotency;
     }
 
     @Transactional
@@ -86,7 +91,12 @@ public class AccountService {
 
     @PreAuthorize("hasAnyRole('TELLER','ADMIN')")
     @Transactional
-    public TransactionReceipt deposit(AuthPrincipal caller, Long accountId, MoneyRequest request) {
+    public TransactionReceipt deposit(AuthPrincipal caller, Long accountId, MoneyRequest request, String idempotencyKey) {
+        return idempotency.execute(caller.userId(), idempotencyKey, "deposit:" + accountId, request,
+                200, () -> doDeposit(caller, accountId, request), TransactionReceipt.class);
+    }
+
+    private TransactionReceipt doDeposit(AuthPrincipal caller, Long accountId, MoneyRequest request) {
         Account account = requireMemberAccount(accountId);
         Account glCash = glAccount(AccountType.GL_CASH);
         Transfer transfer = ledger.post(new LedgerService.Posting(
@@ -99,7 +109,12 @@ public class AccountService {
 
     @PreAuthorize("hasAnyRole('TELLER','ADMIN')")
     @Transactional
-    public TransactionReceipt withdraw(AuthPrincipal caller, Long accountId, MoneyRequest request) {
+    public TransactionReceipt withdraw(AuthPrincipal caller, Long accountId, MoneyRequest request, String idempotencyKey) {
+        return idempotency.execute(caller.userId(), idempotencyKey, "withdrawal:" + accountId, request,
+                200, () -> doWithdraw(caller, accountId, request), TransactionReceipt.class);
+    }
+
+    private TransactionReceipt doWithdraw(AuthPrincipal caller, Long accountId, MoneyRequest request) {
         Account account = requireMemberAccount(accountId);
         Account glCash = glAccount(AccountType.GL_CASH);
         Transfer transfer = ledger.post(new LedgerService.Posting(
@@ -108,6 +123,38 @@ public class AccountService {
         audit.record(caller.userId(), "WITHDRAWAL", "account", account.getId(),
                 Map.of("amount", request.amount()), Map.of("reference", transfer.getReference()));
         return receipt(transfer, reloadBalance(accountId));
+    }
+
+    /**
+     * Move money from the caller's own account to another member's account, by
+     * NUBAN. Idempotent when an Idempotency-Key is supplied.
+     */
+    @Transactional
+    public TransactionReceipt transfer(AuthPrincipal caller, Long fromAccountId, TransferRequest request, String idempotencyKey) {
+        return idempotency.execute(caller.userId(), idempotencyKey, "transfer:" + fromAccountId, request,
+                200, () -> doTransfer(caller, fromAccountId, request), TransactionReceipt.class);
+    }
+
+    private TransactionReceipt doTransfer(AuthPrincipal caller, Long fromAccountId, TransferRequest request) {
+        Account from = requireAccessibleAccount(caller, fromAccountId);
+        if (!from.getType().isMemberAccount()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "You can only transfer from a member account");
+        }
+        Account to = accounts.findByAccountNo(request.toAccountNo())
+                .orElseThrow(() -> new NotFoundException("Destination account not found"));
+        if (!to.getType().isMemberAccount()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Destination is not a member account");
+        }
+        if (from.getId().equals(to.getId())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Cannot transfer to the same account");
+        }
+        Transfer transfer = ledger.post(new LedgerService.Posting(
+                from.getId(), to.getId(), request.amount(), TransferType.TRANSFER,
+                request.narration(), caller.userId()));
+        audit.record(caller.userId(), "TRANSFER", "account", from.getId(),
+                Map.of("amount", request.amount(), "toAccountNo", to.getAccountNo()),
+                Map.of("reference", transfer.getReference()));
+        return receipt(transfer, reloadBalance(from.getId()));
     }
 
     // --- helpers ---

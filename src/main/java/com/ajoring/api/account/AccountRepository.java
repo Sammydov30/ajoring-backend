@@ -25,6 +25,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     Optional<Account> findByType(AccountType type);
 
+    Optional<Account> findByAccountNo(String accountNo);
+
     /** Next 9-digit account serial; the NUBAN check digit is appended in code. */
     @Query(value = "SELECT nextval('account_serial_seq')", nativeQuery = true)
     long nextAccountSerial();
