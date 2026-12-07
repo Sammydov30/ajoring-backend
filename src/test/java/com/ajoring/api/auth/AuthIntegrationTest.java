@@ -48,6 +48,9 @@ class AuthIntegrationTest {
         // Disable the login rate limit for tests (a running dev Redis would otherwise
         // accumulate counts across tests and trip 429).
         registry.add("app.auth.login-rate-limit-per-minute", () -> "1000000");
+        // Registration fires a welcome notification; keep the test offline.
+        registry.add("app.notifications.email-enabled", () -> "false");
+        registry.add("app.notifications.sms-enabled", () -> "false");
     }
 
     @BeforeEach

@@ -15,6 +15,7 @@ public record AuthProperties(
         Duration refreshTokenTtl,
         int maxFailedAttempts,
         Duration lockDuration,
-        int loginRateLimitPerMinute
+        int loginRateLimitPerMinute,
+        Duration passwordResetTokenTtl
 ) {
 }

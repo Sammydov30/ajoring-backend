@@ -9,8 +9,11 @@ import com.ajoring.api.shared.error.BusinessException;
 import com.ajoring.api.shared.error.ConflictException;
 import com.ajoring.api.shared.error.ErrorCode;
 import com.ajoring.api.shared.error.NotFoundException;
+import com.ajoring.api.shared.event.PasswordResetRequestedEvent;
+import com.ajoring.api.shared.event.UserRegisteredEvent;
 import com.ajoring.api.shared.security.AuthProperties;
 import com.ajoring.api.shared.security.JwtService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,10 +39,12 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final LoginRateLimiter rateLimiter;
     private final UserMapper userMapper;
+    private final ApplicationEventPublisher events;
     private final AuthProperties properties;
 
     /** Pre-computed hash used to equalize timing when the email is unknown. */
@@ -47,17 +52,21 @@ public class AuthService {
 
     public AuthService(UserRepository userRepository,
                        RefreshTokenRepository refreshTokenRepository,
+                       PasswordResetTokenRepository passwordResetTokenRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        LoginRateLimiter rateLimiter,
                        UserMapper userMapper,
+                       ApplicationEventPublisher events,
                        AuthProperties properties) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.rateLimiter = rateLimiter;
         this.userMapper = userMapper;
+        this.events = events;
         this.properties = properties;
         this.decoyHash = passwordEncoder.encode("decoy-password-placeholder");
     }
@@ -74,7 +83,46 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 EnumSet.of(Role.MEMBER));
         userRepository.save(user);
+        events.publishEvent(new UserRegisteredEvent(user.getId(), user.getEmail(), user.getPhone()));
         return userMapper.toResponse(user);
+    }
+
+    /**
+     * Starts a password reset. Always succeeds from the caller's point of view —
+     * whether or not the email is registered — so the endpoint cannot be used to
+     * discover which addresses have accounts. When the email is known, any prior
+     * tokens are invalidated and a fresh single-use token is e-mailed.
+     */
+    @Transactional
+    public void requestPasswordReset(String email) {
+        User user = userRepository.findByEmail(normalizeEmail(email)).orElse(null);
+        if (user == null || user.getStatus() == UserStatus.DISABLED) {
+            return;
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        passwordResetTokenRepository.invalidateAllForUser(user.getId(), now);
+
+        String rawToken = generateOpaqueToken();
+        passwordResetTokenRepository.save(PasswordResetToken.issue(
+                user.getId(), sha256(rawToken), now.plus(properties.passwordResetTokenTtl())));
+
+        events.publishEvent(new PasswordResetRequestedEvent(user.getId(), user.getEmail(), rawToken));
+    }
+
+    /** Completes a password reset: validates the token, sets the new password and revokes all sessions. */
+    @Transactional
+    public void confirmPasswordReset(String rawToken, String newPassword) {
+        OffsetDateTime now = OffsetDateTime.now();
+        PasswordResetToken token = passwordResetTokenRepository.findByTokenHash(sha256(rawToken))
+                .filter(t -> t.isUsable(now))
+                .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "This reset link is invalid or has expired"));
+
+        User user = userRepository.findById(token.getUserId())
+                .orElseThrow(() -> new NotFoundException("User not found"));
+        user.changePassword(passwordEncoder.encode(newPassword));
+        token.markUsed();
+        refreshTokenRepository.revokeAllForUser(user.getId(), now); // log out every session
     }
 
     /**

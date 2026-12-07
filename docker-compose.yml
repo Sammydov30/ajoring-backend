@@ -25,11 +25,26 @@ services:
       timeout: 3s
       retries: 10
 
+  # Dev/local SMTP server. Captures every outgoing email; view them at
+  # http://localhost:8025. No real mail leaves the machine.
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "8025:8025"                 # web UI
+      - "1025:1025"                 # SMTP
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   api:
     build: .
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ajoring
@@ -41,6 +56,13 @@ services:
       APP_JWT_SECRET: ${JWT_SECRET}
       APP_CRYPTO_SECRET: ${CRYPTO_SECRET}
       APP_STORAGE_KYC_DIR: /app/data/kyc
+      # Route mail to Mailpit in the local docker stack (overrides the prod
+      # profile's ZeptoMail defaults). Point these at ZeptoMail for a real deploy.
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
+      SPRING_MAIL_SMTP_AUTH: "false"
+      SPRING_MAIL_STARTTLS: "false"
+      APP_MAIL_FROM: noreply@ajoring.local
     volumes:
       - kycdata:/app/data
     ports: ["8080:8080"]

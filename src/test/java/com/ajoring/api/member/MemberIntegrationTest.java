@@ -47,6 +47,9 @@ class MemberIntegrationTest {
         // Rate limiting is not under test here; a running dev Redis would otherwise
         // accumulate login counts across tests and trip 429.
         registry.add("app.auth.login-rate-limit-per-minute", () -> "1000000");
+        // KYC approval/rejection fires notification events; keep the test offline.
+        registry.add("app.notifications.email-enabled", () -> "false");
+        registry.add("app.notifications.sms-enabled", () -> "false");
     }
 
     @Autowired MockMvc mockMvc;

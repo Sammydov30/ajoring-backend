@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Welcome to AjoRing</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;padding:32px 0;">
+    <tr>
+        <td align="center">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,0.08);">
+                <tr>
+                    <td style="background-color:#0f766e;padding:28px 32px;">
+                        <span style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.3px;">AjoRing</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:36px 32px 8px;">
+                        <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;color:#0f172a;">Welcome to AjoRing</h1>
+                        <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155;">
+                            Your cooperative account has been created with <strong th:text="${email}">you@example.com</strong>.
+                            You can now sign in, complete your KYC profile, and start saving and borrowing with your community.
+                        </p>
+                        <p style="margin:0 0 28px;font-size:15px;line-height:1.6;color:#334155;">
+                            The next step is to complete your member profile so your account can be verified.
+                        </p>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:0 32px 40px;">
+                        <p style="margin:0;font-size:13px;line-height:1.6;color:#94a3b8;">
+                            If you did not create this account, please ignore this email.
+                        </p>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="background-color:#f8fafc;padding:20px 32px;border-top:1px solid #e2e8f0;">
+                        <p style="margin:0;font-size:12px;color:#94a3b8;">AjoRing Cooperative &middot; This is an automated message.</p>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

@@ -2,6 +2,8 @@ package com.ajoring.api.auth;
 
 import com.ajoring.api.auth.dto.ChangePasswordRequest;
 import com.ajoring.api.auth.dto.LoginRequest;
+import com.ajoring.api.auth.dto.PasswordResetConfirmRequest;
+import com.ajoring.api.auth.dto.PasswordResetRequest;
 import com.ajoring.api.auth.dto.RefreshRequest;
 import com.ajoring.api.auth.dto.RegisterRequest;
 import com.ajoring.api.auth.dto.TokenResponse;
@@ -61,6 +63,20 @@ public class AuthController {
     @Operation(summary = "Revoke a refresh token")
     public void logout(@Valid @RequestBody RefreshRequest request) {
         authService.logout(request.refreshToken());
+    }
+
+    @PostMapping("/password-reset/request")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Request a password-reset link (always returns 202, even for unknown emails)")
+    public void requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
+        authService.requestPasswordReset(request.email());
+    }
+
+    @PostMapping("/password-reset/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Set a new password using a reset token (revokes all sessions)")
+    public void confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
+        authService.confirmPasswordReset(request.token(), request.newPassword());
     }
 
     @GetMapping("/me")

@@ -1,6 +1,8 @@
 package com.ajoring.api.member;
 
 import com.ajoring.api.audit.AuditService;
+import com.ajoring.api.auth.UserDirectory;
+import com.ajoring.api.auth.UserDirectory.UserContact;
 import com.ajoring.api.member.dto.CreateMemberRequest;
 import com.ajoring.api.member.dto.MemberResponse;
 import com.ajoring.api.member.dto.UpdateMemberRequest;
@@ -8,9 +10,11 @@ import com.ajoring.api.shared.error.BusinessException;
 import com.ajoring.api.shared.error.ConflictException;
 import com.ajoring.api.shared.error.ErrorCode;
 import com.ajoring.api.shared.error.NotFoundException;
+import com.ajoring.api.shared.event.KycReviewedEvent;
 import com.ajoring.api.shared.security.AesGcmCrypto;
 import com.ajoring.api.shared.security.AuthPrincipal;
 import com.ajoring.api.shared.web.PageResponse;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,12 +33,17 @@ public class MemberService {
     private final MemberMapper mapper;
     private final AesGcmCrypto crypto;
     private final AuditService audit;
+    private final UserDirectory userDirectory;
+    private final ApplicationEventPublisher events;
 
-    public MemberService(MemberRepository members, MemberMapper mapper, AesGcmCrypto crypto, AuditService audit) {
+    public MemberService(MemberRepository members, MemberMapper mapper, AesGcmCrypto crypto,
+                         AuditService audit, UserDirectory userDirectory, ApplicationEventPublisher events) {
         this.members = members;
         this.mapper = mapper;
         this.crypto = crypto;
         this.audit = audit;
+        this.userDirectory = userDirectory;
+        this.events = events;
     }
 
     @Transactional
@@ -105,6 +114,7 @@ public class MemberService {
         member.approve(caller.userId());
         audit.record(caller.userId(), "KYC_APPROVE", "member", member.getId(),
                 before, Map.of("kycStatus", member.getKycStatus().name()));
+        publishReviewed(member, true, null);
         return mapper.toResponse(member);
     }
 
@@ -116,10 +126,18 @@ public class MemberService {
         member.reject(caller.userId(), reason);
         audit.record(caller.userId(), "KYC_REJECT", "member", member.getId(),
                 before, Map.of("kycStatus", member.getKycStatus().name(), "reason", reason));
+        publishReviewed(member, false, reason);
         return mapper.toResponse(member);
     }
 
     // --- helpers ---
+
+    /** Look up the member's contact details and announce the KYC decision for notification. */
+    private void publishReviewed(Member member, boolean approved, String reason) {
+        UserContact contact = userDirectory.getContact(member.getUserId());
+        events.publishEvent(new KycReviewedEvent(
+                contact.userId(), contact.email(), contact.phone(), approved, reason));
+    }
 
     private Member requireOwnProfile(AuthPrincipal caller) {
         return members.findByUserId(caller.userId())
