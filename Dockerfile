@@ -11,10 +11,12 @@ RUN ./mvnw -B -q -DskipTests package
 FROM eclipse-temurin:21-jre
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 1001 app
-USER app
+ && useradd --system --uid 1001 app \
+ && mkdir -p /app/data \
+ && chown -R app:app /app
 WORKDIR /app
-COPY --from=build /workspace/target/*.jar app.jar
+COPY --from=build --chown=app:app /workspace/target/*.jar app.jar
+USER app
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s --retries=5 \
