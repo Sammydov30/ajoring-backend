@@ -1,0 +1,3 @@
+# Flyway migrations live here as V#__name.sql files.
+# The first real migration (V1__users.sql) arrives with milestone 1 (auth).
+# Never edit an applied migration — always add a new versioned file.
