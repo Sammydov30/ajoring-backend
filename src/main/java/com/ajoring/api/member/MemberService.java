@@ -1,0 +1,141 @@
+package com.ajoring.api.member;
+
+import com.ajoring.api.audit.AuditService;
+import com.ajoring.api.member.dto.CreateMemberRequest;
+import com.ajoring.api.member.dto.MemberResponse;
+import com.ajoring.api.member.dto.UpdateMemberRequest;
+import com.ajoring.api.shared.error.BusinessException;
+import com.ajoring.api.shared.error.ConflictException;
+import com.ajoring.api.shared.error.ErrorCode;
+import com.ajoring.api.shared.error.NotFoundException;
+import com.ajoring.api.shared.security.AesGcmCrypto;
+import com.ajoring.api.shared.security.AuthPrincipal;
+import com.ajoring.api.shared.web.PageResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class MemberService {
+
+    private static final Set<String> STAFF_ROLES = Set.of("TELLER", "LOAN_OFFICER", "ADMIN", "AUDITOR");
+
+    private final MemberRepository members;
+    private final MemberMapper mapper;
+    private final AesGcmCrypto crypto;
+    private final AuditService audit;
+
+    public MemberService(MemberRepository members, MemberMapper mapper, AesGcmCrypto crypto, AuditService audit) {
+        this.members = members;
+        this.mapper = mapper;
+        this.crypto = crypto;
+        this.audit = audit;
+    }
+
+    @Transactional
+    public MemberResponse createMyProfile(AuthPrincipal caller, CreateMemberRequest request) {
+        if (members.existsByUserId(caller.userId())) {
+            throw new ConflictException("A member profile already exists for this user");
+        }
+        Member member = Member.create(
+                caller.userId(),
+                generateMemberNo(),
+                request.firstName(),
+                request.lastName(),
+                request.dateOfBirth(),
+                request.address());
+        applyBvn(member, request.bvn());
+        members.save(member);
+        return mapper.toResponse(member);
+    }
+
+    @Transactional(readOnly = true)
+    public MemberResponse getMyProfile(AuthPrincipal caller) {
+        return mapper.toResponse(requireOwnProfile(caller));
+    }
+
+    @Transactional
+    public MemberResponse updateMyProfile(AuthPrincipal caller, UpdateMemberRequest request) {
+        Member member = requireOwnProfile(caller);
+        member.updateProfile(request.firstName(), request.lastName(), request.dateOfBirth(), request.address());
+        if (request.bvn() != null && !request.bvn().isBlank()) {
+            applyBvn(member, request.bvn());
+        }
+        return mapper.toResponse(member);
+    }
+
+    @Transactional(readOnly = true)
+    public MemberResponse getMember(AuthPrincipal caller, Long id) {
+        return mapper.toResponse(requireAccessibleMember(caller, id));
+    }
+
+    /**
+     * Loads a member the caller may access (its owner, or any staff member),
+     * returning the entity. Shared by the member and KYC-document services so
+     * the ownership rule lives in exactly one place.
+     */
+    @Transactional(readOnly = true)
+    public Member requireAccessibleMember(AuthPrincipal caller, Long id) {
+        Member member = members.findById(id).orElseThrow(() -> new NotFoundException("Member not found"));
+        if (!member.getUserId().equals(caller.userId()) && !isStaff(caller)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "You may only access your own member profile");
+        }
+        return member;
+    }
+
+    @PreAuthorize("hasAnyRole('TELLER','LOAN_OFFICER','ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public PageResponse<MemberResponse> listMembers(KycStatus status, Pageable pageable) {
+        Page<Member> page = (status == null)
+                ? members.findAll(pageable)
+                : members.findByKycStatus(status, pageable);
+        return PageResponse.from(page.map(mapper::toResponse));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public MemberResponse approve(AuthPrincipal caller, Long id) {
+        Member member = members.findById(id).orElseThrow(() -> new NotFoundException("Member not found"));
+        Map<String, Object> before = Map.of("kycStatus", member.getKycStatus().name());
+        member.approve(caller.userId());
+        audit.record(caller.userId(), "KYC_APPROVE", "member", member.getId(),
+                before, Map.of("kycStatus", member.getKycStatus().name()));
+        return mapper.toResponse(member);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public MemberResponse reject(AuthPrincipal caller, Long id, String reason) {
+        Member member = members.findById(id).orElseThrow(() -> new NotFoundException("Member not found"));
+        Map<String, Object> before = Map.of("kycStatus", member.getKycStatus().name());
+        member.reject(caller.userId(), reason);
+        audit.record(caller.userId(), "KYC_REJECT", "member", member.getId(),
+                before, Map.of("kycStatus", member.getKycStatus().name(), "reason", reason));
+        return mapper.toResponse(member);
+    }
+
+    // --- helpers ---
+
+    private Member requireOwnProfile(AuthPrincipal caller) {
+        return members.findByUserId(caller.userId())
+                .orElseThrow(() -> new NotFoundException("You have no member profile yet"));
+    }
+
+    private void applyBvn(Member member, String bvn) {
+        if (bvn == null || bvn.isBlank()) return;
+        member.setBvn(crypto.encrypt(bvn), bvn.substring(bvn.length() - 4));
+    }
+
+    private String generateMemberNo() {
+        return "AJO" + String.format("%06d", members.nextMemberNoSequence());
+    }
+
+    private static boolean isStaff(AuthPrincipal caller) {
+        return caller.roles().stream().anyMatch(STAFF_ROLES::contains);
+    }
+}

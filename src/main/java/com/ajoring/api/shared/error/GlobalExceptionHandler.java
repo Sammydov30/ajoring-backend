@@ -49,6 +49,12 @@ public class GlobalExceptionHandler {
         return problem(ErrorCode.VALIDATION_ERROR, "Validation failed", errors);
     }
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        // Thrown by method-level @PreAuthorize (reaches MVC, not the security filter).
+        return problem(ErrorCode.FORBIDDEN, "You do not have permission to perform this action", null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);

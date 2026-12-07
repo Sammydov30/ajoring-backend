@@ -5,6 +5,9 @@ target/
 # Secrets / local env
 .env
 
+# Local file storage (KYC uploads)
+/data/
+
 # Logs
 *.log
 

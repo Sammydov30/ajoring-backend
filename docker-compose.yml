@@ -39,8 +39,13 @@ services:
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD}
       APP_JWT_SECRET: ${JWT_SECRET}
+      APP_CRYPTO_SECRET: ${CRYPTO_SECRET}
+      APP_STORAGE_KYC_DIR: /app/data/kyc
+    volumes:
+      - kycdata:/app/data
     ports: ["8080:8080"]
     restart: unless-stopped
 
 volumes:
   pgdata:
+  kycdata:
