@@ -73,8 +73,19 @@ public class AccountService {
     @Transactional(readOnly = true)
     public PageResponse<AccountResponse> listMyAccounts(AuthPrincipal caller) {
         MemberResponse me = members.getMyProfile(caller);
-        var list = accounts.findByMemberIdOrderByCreatedAtAsc(me.id()).stream().map(mapper::toResponse).toList();
-        return new PageResponse<>(list, 0, list.size(), list.size(), 1);
+        return asPage(accounts.findByMemberIdOrderByCreatedAtAsc(me.id()));
+    }
+
+    /** List a given member's accounts. Staff only — the teller/loan desk works member-first. */
+    @PreAuthorize("hasAnyRole('TELLER','LOAN_OFFICER','ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public PageResponse<AccountResponse> listMemberAccounts(Long memberId) {
+        return asPage(accounts.findByMemberIdOrderByCreatedAtAsc(memberId));
+    }
+
+    private PageResponse<AccountResponse> asPage(java.util.List<Account> list) {
+        var content = list.stream().map(mapper::toResponse).toList();
+        return new PageResponse<>(content, 0, content.size(), content.size(), 1);
     }
 
     @Transactional(readOnly = true)

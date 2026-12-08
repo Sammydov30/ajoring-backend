@@ -51,6 +51,12 @@ public class AccountController {
         return accountService.listMyAccounts(caller);
     }
 
+    @GetMapping("/member/{memberId}")
+    @Operation(summary = "List a member's accounts (staff)")
+    public PageResponse<AccountResponse> memberAccounts(@PathVariable Long memberId) {
+        return accountService.listMemberAccounts(memberId);
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get an account (owner or staff)")
     public AccountResponse get(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable Long id) {

@@ -287,7 +287,34 @@ class AccountLedgerIntegrationTest {
         assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("1000.00");
     }
 
+    @Test
+    void staff_can_list_a_members_accounts_but_a_member_cannot() throws Exception {
+        String member = approvedMemberToken("multi@ajoring.test");
+        openAccount(member, "SAVINGS");
+        openAccount(member, "SHARES");
+        long memberId = memberIdOf(member);
+
+        mockMvc.perform(get("/api/v1/accounts/member/" + memberId)
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements", is(2)));
+
+        // A non-staff member may not list another member's accounts.
+        String nosy = approvedMemberToken("nosy@ajoring.test");
+        mockMvc.perform(get("/api/v1/accounts/member/" + memberId)
+                        .header("Authorization", "Bearer " + nosy))
+                .andExpect(status().isForbidden());
+    }
+
     // --- helpers ---
+
+    private long memberIdOf(String token) throws Exception {
+        String json = mockMvc.perform(get("/api/v1/members/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(json).get("id").asLong();
+    }
 
     private void assertLedgerBalanced() {
         assertThat(ledgerEntryRepository.debitMinusCredit()).isEqualByComparingTo(BigDecimal.ZERO);
