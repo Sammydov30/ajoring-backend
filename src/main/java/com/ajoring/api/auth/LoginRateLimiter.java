@@ -11,7 +11,7 @@ import java.time.Duration;
 
 /**
  * Per-IP login rate limit backed by Redis (fixed one-minute window). It fails
- * open: if Redis is unreachable, logins are allowed rather than blocked — a
+ * open: if Redis is unreachable, logins are allowed rather than blocked - a
  * limiter outage must not lock everyone out. Account lockout (in the users
  * table) is the durable second line of defense.
  */

@@ -58,7 +58,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
     public ProblemDetail handleNoResource(org.springframework.web.servlet.resource.NoResourceFoundException ex) {
         // An unknown path (no controller mapping, no static resource) is a 404, not a
-        // server error — otherwise a stale client or a typo looks like an outage.
+        // server error - otherwise a stale client or a typo looks like an outage.
         return problem(ErrorCode.NOT_FOUND, "No endpoint for " + ex.getResourcePath(), null);
     }
 

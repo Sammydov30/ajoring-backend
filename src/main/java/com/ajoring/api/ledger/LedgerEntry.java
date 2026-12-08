@@ -14,7 +14,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 /**
- * An immutable ledger line. Created once, never updated or deleted — corrections
+ * An immutable ledger line. Created once, never updated or deleted - corrections
  * are new reversing entries. Records the account balance as at posting time.
  */
 @Entity

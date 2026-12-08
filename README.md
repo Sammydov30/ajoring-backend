@@ -1,6 +1,6 @@
 # AjoRing API
 
-The backend for AjoRing — a cooperative microfinance bank. A **modular monolith**
+The backend for AjoRing - a cooperative microfinance bank. A **modular monolith**
 built on Spring Boot: one deployable application with strict module boundaries.
 All clients (member web, admin, mobile) call this single API.
 
@@ -71,4 +71,4 @@ Feature modules (`auth`, `member`, `account`, `ledger`, `transfer`, `loan`,
 
 **Milestone 0 (skeleton).** Spring Boot app, Docker Compose (Postgres + Redis),
 Flyway, global error handling, OpenAPI, Actuator health, and CI are in place.
-Next: milestone 1 — auth (users, BCrypt, JWT access + refresh, roles).
+Next: milestone 1 - auth (users, BCrypt, JWT access + refresh, roles).

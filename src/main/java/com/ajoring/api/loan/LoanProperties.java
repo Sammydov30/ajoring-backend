@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 
 /**
  * Loan policy, bound from {@code app.loans.*}. These terms are set by the
- * institution, never by the applicant — in particular the interest rate, so a
+ * institution, never by the applicant - in particular the interest rate, so a
  * member can never request a cheaper loan than policy allows.
  */
 @ConfigurationProperties(prefix = "app.loans")

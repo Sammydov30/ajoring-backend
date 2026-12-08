@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Milestone 5: the loan lifecycle. Verifies application, policy limits, the
  * maker-checker rule (an applicant may never approve or disburse their own loan),
  * disbursement into savings, the generated repayment schedule, interest-first
- * allocation, Idempotency-Key-safe disbursement, and — the headline — that every
+ * allocation, Idempotency-Key-safe disbursement, and - the headline - that every
  * loan movement keeps the double-entry ledger balanced and recognises interest
  * income correctly.
  */

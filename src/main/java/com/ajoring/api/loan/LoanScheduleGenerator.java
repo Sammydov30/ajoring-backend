@@ -13,7 +13,7 @@ import java.util.List;
  * {@code principal × rate% × termMonths / 12}, and both principal and interest
  * are split evenly across the installments. Every figure is rounded to kobo, and
  * the final installment absorbs the rounding remainder so the installments sum
- * back <em>exactly</em> to the principal and the total interest — no money is lost
+ * back <em>exactly</em> to the principal and the total interest - no money is lost
  * or invented by rounding.
  */
 @Component

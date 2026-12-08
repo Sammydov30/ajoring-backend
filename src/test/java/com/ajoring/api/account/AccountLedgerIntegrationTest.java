@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The money core (milestones 3–4). Verifies account opening, deposit/withdrawal,
+ * The money core (milestones 3-4). Verifies account opening, deposit/withdrawal,
  * the statement, authorization, member-to-member transfers, Idempotency-Key
  * replay/conflict, and (the headline) that the double-entry ledger keeps
  * SUM(debits) = SUM(credits) and conserves money even under concurrency.

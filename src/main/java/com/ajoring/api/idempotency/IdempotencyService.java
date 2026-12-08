@@ -24,7 +24,7 @@ import java.util.function.Supplier;
  * <p>The stored record and the work it describes are written in the <em>same</em>
  * transaction. The UNIQUE {@code (user_id, idem_key)} constraint therefore lets a
  * key commit exactly once: if two requests with one key race, only one insert
- * can commit — the other fails and its ledger write rolls back with it.
+ * can commit - the other fails and its ledger write rolls back with it.
  */
 @Service
 public class IdempotencyService {

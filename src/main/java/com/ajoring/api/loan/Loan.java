@@ -22,7 +22,7 @@ import java.time.OffsetDateTime;
  * this aggregate owns the <em>state machine</em> and the authoritative amounts
  * owed (outstanding principal and interest). Every transition is a method here, so
  * illegal moves (approving a disbursed loan, a member approving their own loan) are
- * impossible to express — the maker-checker rule lives in {@link #approve} and
+ * impossible to express - the maker-checker rule lives in {@link #approve} and
  * {@link #disburse}.
  */
 @Entity

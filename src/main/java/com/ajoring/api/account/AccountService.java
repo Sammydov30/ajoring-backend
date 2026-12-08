@@ -76,7 +76,7 @@ public class AccountService {
         return asPage(accounts.findByMemberIdOrderByCreatedAtAsc(me.id()));
     }
 
-    /** List a given member's accounts. Staff only — the teller/loan desk works member-first. */
+    /** List a given member's accounts. Staff only - the teller/loan desk works member-first. */
     @PreAuthorize("hasAnyRole('TELLER','LOAN_OFFICER','ADMIN','AUDITOR')")
     @Transactional(readOnly = true)
     public PageResponse<AccountResponse> listMemberAccounts(Long memberId) {

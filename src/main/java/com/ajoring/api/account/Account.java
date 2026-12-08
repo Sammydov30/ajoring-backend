@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 /**
- * A ledger account — either a member's (SAVINGS/SHARES/LOAN) or an internal GL
+ * A ledger account - either a member's (SAVINGS/SHARES/LOAN) or an internal GL
  * account. The entity owns its balance invariants: only {@code debit}/{@code credit}
  * change the balance, and only the ledger module calls them (the one rule that
  * keeps the books correct). A member account may never go negative.

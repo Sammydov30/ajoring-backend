@@ -1,4 +1,4 @@
--- Milestone 5: loans — application, maker-checker approval, disbursement and
+-- Milestone 5: loans - application, maker-checker approval, disbursement and
 -- a repayment schedule, all settled through the double-entry ledger.
 
 -- A new general-ledger control account: loans receivable (an asset of the
@@ -16,7 +16,7 @@ INSERT INTO accounts (account_no, member_id, type, balance, status) VALUES
 -- Human-friendly loan reference: 'LN' + an 8-digit serial from this sequence.
 CREATE SEQUENCE loan_no_seq START 1;
 
--- One row per loan. The money never lives here — it moves through the ledger —
+-- One row per loan. The money never lives here - it moves through the ledger -
 -- but the loan owns its lifecycle (status), its terms, and its running balances
 -- (outstanding principal and interest), which are the authoritative amounts owed.
 CREATE TABLE loans (

@@ -4,7 +4,7 @@
 -- transfer. The first request with a given (user, key) runs and its response is
 -- stored here; any later request with the same key returns the stored response
 -- instead of moving money again. The UNIQUE constraint is what guarantees a key
--- can commit exactly once — a concurrent duplicate fails and its transfer rolls
+-- can commit exactly once - a concurrent duplicate fails and its transfer rolls
 -- back with it (the record and the ledger write share one transaction).
 
 CREATE TABLE idempotency_keys (

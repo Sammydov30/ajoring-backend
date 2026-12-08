@@ -31,8 +31,8 @@ import java.util.Set;
 
 /**
  * The loan lifecycle, from application through maker-checker approval,
- * disbursement and repayment. All money movement is delegated to the ledger —
- * this service never touches a balance directly — so the double-entry invariant
+ * disbursement and repayment. All money movement is delegated to the ledger -
+ * this service never touches a balance directly - so the double-entry invariant
  * is preserved for loans exactly as it is for deposits and transfers.
  *
  * <p>Disbursement posts two balanced transfers: the receivable
@@ -161,7 +161,7 @@ public class LoanService {
         Loan loan = lockLoan(id);
 
         // Resolve the accounts the postings need (reads first), then open the LOAN
-        // account and flip the loan's state — which enforces status + maker-checker.
+        // account and flip the loan's state - which enforces status + maker-checker.
         // All in one transaction: any failure undoes the LOAN account we open here.
         Account savings = accounts.requireMemberAccountOfType(loan.getMemberId(), AccountType.SAVINGS);
         Account glLoan = accounts.glAccount(AccountType.GL_LOAN_PRINCIPAL);
@@ -229,7 +229,7 @@ public class LoanService {
         }
 
         // The member pays from savings (may fail with INSUFFICIENT_FUNDS); then we
-        // retire principal and recognise interest income — three balanced transfers.
+        // retire principal and recognise interest income - three balanced transfers.
         ledger.post(new LedgerService.Posting(savings.getId(), glCash.getId(), amount,
                 TransferType.REPAYMENT, "Loan " + loan.getLoanNo() + " repayment", caller.userId()));
         if (principalPortion.signum() > 0) {

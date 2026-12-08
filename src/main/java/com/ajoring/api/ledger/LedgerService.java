@@ -19,7 +19,7 @@ import java.time.ZoneOffset;
 /**
  * The one place that moves money. Every call writes, in a single transaction, a
  * transfer row plus exactly one DEBIT and one CREDIT ledger entry of equal
- * amount, and updates both balances — so {@code SUM(debits) = SUM(credits)}
+ * amount, and updates both balances - so {@code SUM(debits) = SUM(credits)}
  * always holds. Nothing else in the system changes {@code accounts.balance}.
  */
 @Service

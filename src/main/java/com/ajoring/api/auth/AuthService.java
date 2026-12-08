@@ -88,8 +88,8 @@ public class AuthService {
     }
 
     /**
-     * Starts a password reset. Always succeeds from the caller's point of view —
-     * whether or not the email is registered — so the endpoint cannot be used to
+     * Starts a password reset. Always succeeds from the caller's point of view -
+     * whether or not the email is registered - so the endpoint cannot be used to
      * discover which addresses have accounts. When the email is known, any prior
      * tokens are invalidated and a fresh single-use token is e-mailed.
      */

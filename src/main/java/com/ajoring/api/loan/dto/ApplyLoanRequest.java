@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 
 /**
  * A member's loan application. The interest rate and method are set by policy,
- * not here — the applicant only chooses how much and for how long.
+ * not here - the applicant only chooses how much and for how long.
  */
 public record ApplyLoanRequest(
         @NotNull @DecimalMin("0.01") @Digits(integer = 13, fraction = 2) BigDecimal principal,
