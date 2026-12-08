@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -209,6 +210,13 @@ public class AccountService {
         return accounts.findFirstByMemberIdAndTypeOrderByCreatedAtAsc(memberId, type)
                 .orElseThrow(() -> new BusinessException(ErrorCode.BUSINESS_RULE,
                         "Member has no active " + type + " account"));
+    }
+
+    /** Summed member balances by account type, for the member-portfolio report. */
+    @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public List<AccountTypeTotal> memberBalanceByType() {
+        return accounts.memberBalanceTotals();
     }
 
     private BigDecimal reloadBalance(Long accountId) {

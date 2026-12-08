@@ -21,6 +21,11 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     List<Account> findByMemberIdOrderByCreatedAtAsc(Long memberId);
 
+    /** Summed balance of member accounts grouped by type, for the member-portfolio report. */
+    @Query("select new com.ajoring.api.account.AccountTypeTotal(a.type, coalesce(sum(a.balance), 0)) "
+            + "from Account a where a.memberId is not null group by a.type order by a.type")
+    List<AccountTypeTotal> memberBalanceTotals();
+
     boolean existsByMemberIdAndType(Long memberId, AccountType type);
 
     Optional<Account> findByType(AccountType type);

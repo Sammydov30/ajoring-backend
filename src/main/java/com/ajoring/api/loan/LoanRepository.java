@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 public interface LoanRepository extends JpaRepository<Loan, Long> {
@@ -15,6 +17,20 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     Page<Loan> findByMemberIdOrderByCreatedAtDesc(Long memberId, Pageable pageable);
 
     Page<Loan> findByStatusOrderByCreatedAtDesc(LoanStatus status, Pageable pageable);
+
+    List<Loan> findAllByOrderByCreatedAtDesc();
+
+    /** Loan count and outstanding balances grouped by status, for the portfolio report. */
+    @Query("select new com.ajoring.api.loan.LoanStatusTotals("
+            + "l.status, count(l), "
+            + "coalesce(sum(l.outstandingPrincipal), 0), coalesce(sum(l.outstandingInterest), 0)) "
+            + "from Loan l group by l.status order by l.status")
+    List<LoanStatusTotals> totalsByStatus();
+
+    /** Principal of every loan that reached disbursement (still active or closed). */
+    @Query("select coalesce(sum(l.principal), 0) from Loan l "
+            + "where l.status in (com.ajoring.api.loan.LoanStatus.DISBURSED, com.ajoring.api.loan.LoanStatus.CLOSED)")
+    BigDecimal totalPrincipalDisbursed();
 
     /**
      * Loads a loan with a row lock, for state transitions that must not race

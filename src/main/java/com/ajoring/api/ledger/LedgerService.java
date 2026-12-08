@@ -2,11 +2,13 @@ package com.ajoring.api.ledger;
 
 import com.ajoring.api.account.Account;
 import com.ajoring.api.account.AccountRepository;
+import com.ajoring.api.account.TrialBalanceRow;
 import com.ajoring.api.shared.error.BusinessException;
 import com.ajoring.api.shared.error.ErrorCode;
 import com.ajoring.api.shared.error.NotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +17,8 @@ import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The one place that moves money. Every call writes, in a single transaction, a
@@ -88,6 +92,38 @@ public class LedgerService {
     @Transactional(readOnly = true)
     public Page<StatementLine> statement(Long accountId, Pageable pageable) {
         return entries.statement(accountId, pageable);
+    }
+
+    /** The reconciliation invariant: total debits across the whole ledger equal total credits. */
+    @Transactional(readOnly = true)
+    public boolean isBalanced() {
+        return entries.debitMinusCredit().signum() == 0;
+    }
+
+    /**
+     * The trial balance, built from the journal: every GL account individually,
+     * then member accounts aggregated by type, each netted into a single debit
+     * or credit column. Across all rows the two columns sum equal, because the
+     * journal keeps total debits equal to total credits.
+     */
+    @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public List<TrialBalanceRow> trialBalance() {
+        List<TrialBalanceRow> rows = new ArrayList<>();
+        for (GlTrialLine g : entries.glTrialBalance()) {
+            rows.add(net(g.type() + " [" + g.accountNo() + "]", true, g.debit(), g.credit()));
+        }
+        for (MemberTrialLine m : entries.memberTrialBalance()) {
+            rows.add(net(m.type() + " (members)", false, m.debit(), m.credit()));
+        }
+        return rows;
+    }
+
+    private static TrialBalanceRow net(String account, boolean generalLedger, BigDecimal debit, BigDecimal credit) {
+        BigDecimal diff = debit.subtract(credit);
+        BigDecimal netDebit = diff.signum() > 0 ? diff : BigDecimal.ZERO;
+        BigDecimal netCredit = diff.signum() < 0 ? diff.negate() : BigDecimal.ZERO;
+        return new TrialBalanceRow(account, generalLedger, netDebit, netCredit);
     }
 
     private Account lock(long id) {

@@ -21,6 +21,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -104,6 +105,24 @@ public class MemberService {
                 ? members.findAll(pageable)
                 : members.findByKycStatus(status, pageable);
         return PageResponse.from(page.map(mapper::toResponse));
+    }
+
+    /** Membership counts for the admin member-portfolio report. */
+    @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public MemberStats memberStats() {
+        return new MemberStats(
+                members.count(),
+                members.countByKycStatus(KycStatus.PENDING),
+                members.countByKycStatus(KycStatus.APPROVED),
+                members.countByKycStatus(KycStatus.REJECTED));
+    }
+
+    /** Every member, oldest first, for a CSV export. Read-only, compliance roles. */
+    @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public List<MemberResponse> exportMembers() {
+        return members.findAllByOrderByCreatedAtAsc().stream().map(mapper::toResponse).toList();
     }
 
     @PreAuthorize("hasRole('ADMIN')")

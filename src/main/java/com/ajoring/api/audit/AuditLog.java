@@ -82,4 +82,40 @@ public class AuditLog {
     public Long getId() {
         return id;
     }
+
+    public Long getActorUserId() {
+        return actorUserId;
+    }
+
+    public String getAction() {
+        return action;
+    }
+
+    public String getEntityType() {
+        return entityType;
+    }
+
+    public Long getEntityId() {
+        return entityId;
+    }
+
+    public String getBeforeState() {
+        return beforeState;
+    }
+
+    public String getAfterState() {
+        return afterState;
+    }
+
+    public String getIp() {
+        return ip;
+    }
+
+    public String getRequestId() {
+        return requestId;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
 }

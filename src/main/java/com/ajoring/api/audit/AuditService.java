@@ -1,13 +1,23 @@
 package com.ajoring.api.audit;
 
+import com.ajoring.api.audit.dto.AuditLogResponse;
+import com.ajoring.api.shared.web.PageResponse;
 import com.ajoring.api.shared.web.RequestIdFilter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.MDC;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Writes business audit records. Public contract of the {@code audit} module;
@@ -31,6 +41,43 @@ public class AuditService {
                 actorUserId, action, entityType, entityId,
                 toJson(before), toJson(after), currentIp(), MDC.get(RequestIdFilter.MDC_KEY));
         repository.save(entry);
+    }
+
+    /**
+     * The admin audit viewer. Every filter is optional (null means "any"), and
+     * results are paged and ordered by the caller's Pageable. Read-only and
+     * restricted to compliance roles.
+     */
+    @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public PageResponse<AuditLogResponse> search(Long actorUserId, String action, String entityType,
+                                                 OffsetDateTime from, OffsetDateTime to, Pageable pageable) {
+        Specification<AuditLog> spec = (root, query, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> where = new ArrayList<>();
+            if (actorUserId != null) {
+                where.add(cb.equal(root.get("actorUserId"), actorUserId));
+            }
+            if (action != null) {
+                where.add(cb.equal(root.get("action"), action));
+            }
+            if (entityType != null) {
+                where.add(cb.equal(root.get("entityType"), entityType));
+            }
+            if (from != null) {
+                where.add(cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+            }
+            if (to != null) {
+                where.add(cb.lessThan(root.get("createdAt"), to));
+            }
+            return cb.and(where.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+        return PageResponse.from(repository.findAll(spec, pageable).map(AuditService::toResponse));
+    }
+
+    private static AuditLogResponse toResponse(AuditLog a) {
+        return new AuditLogResponse(
+                a.getId(), a.getActorUserId(), a.getAction(), a.getEntityType(), a.getEntityId(),
+                a.getBeforeState(), a.getAfterState(), a.getIp(), a.getRequestId(), a.getCreatedAt());
     }
 
     private String toJson(Object value) {

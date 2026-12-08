@@ -120,6 +120,28 @@ public class LoanService {
         return PageResponse.from(page.map(loan -> mapper.toResponse(loan, List.of())));
     }
 
+    /** The loan book at a glance for the admin loan-portfolio report. */
+    @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public LoanPortfolio loanPortfolio() {
+        List<LoanStatusTotals> byStatus = loans.totalsByStatus();
+        BigDecimal outstandingPrincipal = byStatus.stream()
+                .map(LoanStatusTotals::outstandingPrincipal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal outstandingInterest = byStatus.stream()
+                .map(LoanStatusTotals::outstandingInterest).reduce(BigDecimal.ZERO, BigDecimal::add);
+        long totalLoans = byStatus.stream().mapToLong(LoanStatusTotals::count).sum();
+        return new LoanPortfolio(byStatus, totalLoans, loans.totalPrincipalDisbursed(),
+                outstandingPrincipal, outstandingInterest);
+    }
+
+    /** Every loan, newest first, for a CSV export (schedules omitted). */
+    @PreAuthorize("hasAnyRole('ADMIN','AUDITOR')")
+    @Transactional(readOnly = true)
+    public List<LoanResponse> exportLoans() {
+        return loans.findAllByOrderByCreatedAtDesc().stream()
+                .map(loan -> mapper.toResponse(loan, List.of())).toList();
+    }
+
     @Transactional(readOnly = true)
     public LoanResponse getLoan(AuthPrincipal caller, Long id) {
         Loan loan = loans.findById(id).orElseThrow(() -> new NotFoundException("Loan not found"));
