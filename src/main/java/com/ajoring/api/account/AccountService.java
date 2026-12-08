@@ -179,9 +179,25 @@ public class AccountService {
         return account;
     }
 
-    private Account glAccount(AccountType type) {
+    /** Resolve an internal general-ledger account by type. Part of the account module's public surface. */
+    @Transactional(readOnly = true)
+    public Account glAccount(AccountType type) {
         return accounts.findByType(type)
                 .orElseThrow(() -> new IllegalStateException("Missing GL account: " + type));
+    }
+
+    /** Opens the dedicated LOAN account that holds a loan's outstanding principal. Called at disbursement. */
+    @Transactional
+    public Account openLoanAccount(Long memberId) {
+        return accounts.save(Account.openForMember(nextAccountNo(), memberId, AccountType.LOAN));
+    }
+
+    /** The member's single account of a given type (e.g. SAVINGS), for disbursement/repayment. */
+    @Transactional(readOnly = true)
+    public Account requireMemberAccountOfType(Long memberId, AccountType type) {
+        return accounts.findFirstByMemberIdAndTypeOrderByCreatedAtAsc(memberId, type)
+                .orElseThrow(() -> new BusinessException(ErrorCode.BUSINESS_RULE,
+                        "Member has no active " + type + " account"));
     }
 
     private BigDecimal reloadBalance(Long accountId) {

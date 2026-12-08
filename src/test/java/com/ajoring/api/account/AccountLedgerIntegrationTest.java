@@ -9,6 +9,8 @@ import com.ajoring.api.ledger.LedgerEntryRepository;
 import com.ajoring.api.ledger.LedgerService;
 import com.ajoring.api.ledger.TransferRepository;
 import com.ajoring.api.ledger.TransferType;
+import com.ajoring.api.loan.LoanInstallmentRepository;
+import com.ajoring.api.loan.LoanRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +57,8 @@ class AccountLedgerIntegrationTest {
     @Autowired LedgerEntryRepository ledgerEntryRepository;
     @Autowired TransferRepository transferRepository;
     @Autowired IdempotencyRepository idempotencyRepository;
+    @Autowired LoanRepository loanRepository;
+    @Autowired LoanInstallmentRepository loanInstallmentRepository;
     @Autowired LedgerService ledgerService;
     @Autowired NubanGenerator nubanGenerator;
     @Autowired PasswordEncoder passwordEncoder;
@@ -69,8 +73,11 @@ class AccountLedgerIntegrationTest {
     @BeforeEach
     void clean() {
         // Keep the seeded GL accounts; remove everything created by prior tests,
-        // in FK order: idempotency keys, ledger entries, transfers, member accounts.
+        // in FK order: idempotency keys, loan schedule + loans (they reference
+        // accounts), ledger entries, transfers, then member accounts.
         idempotencyRepository.deleteAll();
+        loanInstallmentRepository.deleteAll();
+        loanRepository.deleteAll();
         ledgerEntryRepository.deleteAll();
         transferRepository.deleteAll();
         accountRepository.deleteAll(accountRepository.findAll().stream()

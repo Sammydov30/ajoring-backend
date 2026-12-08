@@ -12,6 +12,7 @@ public enum AccountType {
     GL_CASH(false),
     GL_SHARE_CAPITAL(false),
     GL_INTEREST_INCOME(false),
+    GL_LOAN_PRINCIPAL(false),
     GL_SUSPENSE(false);
 
     private final boolean member;
