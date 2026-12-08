@@ -3,6 +3,7 @@ package com.ajoring.api.notification;
 import com.ajoring.api.notification.dto.NotificationResponse;
 import com.ajoring.api.notification.dto.RegisterPushTokenRequest;
 import com.ajoring.api.notification.dto.UnreadCountResponse;
+import com.ajoring.api.notification.dto.WebPushConfigResponse;
 import com.ajoring.api.shared.security.AuthPrincipal;
 import com.ajoring.api.shared.web.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,10 +32,13 @@ public class NotificationController {
 
     private final InAppNotificationService notifications;
     private final PushService push;
+    private final PushProperties pushProperties;
 
-    public NotificationController(InAppNotificationService notifications, PushService push) {
+    public NotificationController(InAppNotificationService notifications, PushService push,
+                                  PushProperties pushProperties) {
         this.notifications = notifications;
         this.push = push;
+        this.pushProperties = pushProperties;
     }
 
     @GetMapping
@@ -76,5 +80,13 @@ public class NotificationController {
     @Operation(summary = "Unregister a push token (e.g. on sign-out)")
     public void unregisterPushToken(@RequestParam String token) {
         push.unregister(token);
+    }
+
+    @GetMapping("/push/config")
+    @Operation(summary = "Web Push (VAPID) config for the browser: whether it is enabled and the public key")
+    public WebPushConfigResponse pushConfig() {
+        PushProperties.Web web = pushProperties.web();
+        boolean enabled = web.configured();
+        return new WebPushConfigResponse(enabled, enabled ? web.publicKey() : null);
     }
 }

@@ -162,6 +162,35 @@ class NotificationIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(pushTokenRepository.findByToken(token)).isEmpty();
     }
 
+    @Test
+    void web_push_is_off_by_default_and_exposes_no_key() throws Exception {
+        String member = approvedMemberToken("notif-webcfg@ajoring.test");
+        mockMvc.perform(get("/api/v1/notifications/push/config")
+                        .header("Authorization", "Bearer " + member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled", is(false)))
+                .andExpect(jsonPath("$.publicKey").doesNotExist());
+    }
+
+    @Test
+    void a_web_push_subscription_registers_under_the_web_platform() throws Exception {
+        String member = approvedMemberToken("notif-websub@ajoring.test");
+        String subscription =
+                "{\"endpoint\":\"https://push.example.com/ep/abc123\","
+                        + "\"keys\":{\"p256dh\":\"BPexampleKey\",\"auth\":\"authSecret\"}}";
+
+        mockMvc.perform(post("/api/v1/notifications/push-tokens")
+                        .header("Authorization", "Bearer " + member)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("platform", "WEB", "token", subscription))))
+                .andExpect(status().isNoContent());
+
+        var saved = pushTokenRepository.findByToken(subscription);
+        org.assertj.core.api.Assertions.assertThat(saved).isPresent();
+        org.assertj.core.api.Assertions.assertThat(saved.get().getPlatform()).isEqualTo(PushPlatform.WEB);
+    }
+
     // --- helpers ---
 
     private void unread(String token, int expected) throws Exception {
