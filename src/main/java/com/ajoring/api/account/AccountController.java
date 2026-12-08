@@ -63,6 +63,14 @@ public class AccountController {
         return accountService.getAccount(caller, id);
     }
 
+    @GetMapping("/transactions")
+    @Operation(summary = "The current member's transactions across all their accounts, newest first")
+    public PageResponse<com.ajoring.api.account.dto.TransactionLineResponse> myTransactions(
+            @AuthenticationPrincipal AuthPrincipal caller,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return accountService.myTransactions(caller, pageable);
+    }
+
     @GetMapping("/{id}/statement")
     @Operation(summary = "Paged statement of an account's ledger entries (owner or staff)")
     public PageResponse<StatementLineResponse> statement(

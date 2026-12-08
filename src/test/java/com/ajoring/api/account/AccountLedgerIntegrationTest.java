@@ -326,6 +326,22 @@ class AccountLedgerIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void member_sees_their_transactions_across_accounts_newest_first() throws Exception {
+        String member = approvedMemberToken("txns@ajoring.test");
+        long savings = openAccount(member, "SAVINGS");
+        deposit(adminToken(), savings, "20000.00").andExpect(status().isOk());
+        deposit(adminToken(), savings, "5000.00").andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/accounts/transactions?page=0&size=20")
+                        .header("Authorization", "Bearer " + member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements", is(2)))
+                .andExpect(jsonPath("$.content[0].amount", is(5000.00)))
+                .andExpect(jsonPath("$.content[0].accountType", is("SAVINGS")))
+                .andExpect(jsonPath("$.content[0].direction", is("CREDIT")));
+    }
+
     // --- helpers ---
 
     private long memberIdOf(String token) throws Exception {

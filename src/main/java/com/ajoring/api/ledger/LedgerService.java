@@ -94,6 +94,15 @@ public class LedgerService {
         return entries.statement(accountId, pageable);
     }
 
+    /** A member's transactions across the given accounts (newest first). Ownership enforced by the caller. */
+    @Transactional(readOnly = true)
+    public Page<MemberTransaction> memberTransactions(List<Long> accountIds, Pageable pageable) {
+        if (accountIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        return entries.memberTransactions(accountIds, pageable);
+    }
+
     /** The reconciliation invariant: total debits across the whole ledger equal total credits. */
     @Transactional(readOnly = true)
     public boolean isBalanced() {

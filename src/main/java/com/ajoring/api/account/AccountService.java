@@ -3,8 +3,10 @@ package com.ajoring.api.account;
 import com.ajoring.api.account.dto.AccountResponse;
 import com.ajoring.api.account.dto.MoneyRequest;
 import com.ajoring.api.account.dto.StatementLineResponse;
+import com.ajoring.api.account.dto.TransactionLineResponse;
 import com.ajoring.api.account.dto.TransactionReceipt;
 import com.ajoring.api.account.dto.TransferRequest;
+import com.ajoring.api.ledger.MemberTransaction;
 import com.ajoring.api.audit.AuditService;
 import com.ajoring.api.idempotency.IdempotencyService;
 import com.ajoring.api.ledger.LedgerService;
@@ -101,6 +103,20 @@ public class AccountService {
         requireAccessibleAccount(caller, id);
         var page = ledger.statement(id, pageable).map(mapper::toResponse);
         return PageResponse.from(page);
+    }
+
+    /** The caller's transactions across all their own accounts, newest first. */
+    @Transactional(readOnly = true)
+    public PageResponse<TransactionLineResponse> myTransactions(AuthPrincipal caller, Pageable pageable) {
+        MemberResponse me = members.getMyProfile(caller);
+        List<Long> accountIds = accounts.findByMemberIdOrderByCreatedAtAsc(me.id()).stream()
+                .map(Account::getId).toList();
+        return PageResponse.from(ledger.memberTransactions(accountIds, pageable).map(AccountService::toTransactionLine));
+    }
+
+    private static TransactionLineResponse toTransactionLine(MemberTransaction t) {
+        return new TransactionLineResponse(t.accountNo(), t.accountType(), t.reference(), t.type(),
+                t.direction(), t.amount(), t.balanceAfter(), t.narration(), t.postedAt());
     }
 
     @PreAuthorize("hasAnyRole('TELLER','ADMIN')")

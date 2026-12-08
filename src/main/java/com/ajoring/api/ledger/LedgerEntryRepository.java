@@ -19,6 +19,13 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
             + "where e.accountId = :accountId order by e.createdAt desc, e.id desc")
     Page<StatementLine> statement(Long accountId, Pageable pageable);
 
+    /** A member's transactions across several accounts, newest first, each line labelled with its account. */
+    @Query("select new com.ajoring.api.ledger.MemberTransaction("
+            + "a.accountNo, a.type, t.reference, t.type, e.direction, e.amount, e.balanceAfter, t.narration, e.createdAt) "
+            + "from LedgerEntry e join Transfer t on t.id = e.transferId join Account a on a.id = e.accountId "
+            + "where e.accountId in :accountIds order by e.createdAt desc, e.id desc")
+    Page<MemberTransaction> memberTransactions(java.util.List<Long> accountIds, Pageable pageable);
+
     /**
      * The reconciliation invariant: across the whole ledger, total debits must
      * equal total credits. Returns the signed difference, which must be zero.
