@@ -3,6 +3,7 @@ package com.ajoring.api.loan;
 import com.ajoring.api.account.Account;
 import com.ajoring.api.account.AccountService;
 import com.ajoring.api.account.AccountType;
+import com.ajoring.api.account.GlAccountRegistry;
 import com.ajoring.api.audit.AuditService;
 import com.ajoring.api.idempotency.IdempotencyService;
 import com.ajoring.api.ledger.LedgerService;
@@ -55,14 +56,15 @@ public class LoanService {
     private final LoanMapper mapper;
     private final MemberService members;
     private final AccountService accounts;
+    private final GlAccountRegistry glAccounts;
     private final LedgerService ledger;
     private final AuditService audit;
     private final IdempotencyService idempotency;
 
     public LoanService(LoanRepository loans, LoanInstallmentRepository installments,
                        LoanScheduleGenerator scheduler, LoanProperties policy, LoanMapper mapper,
-                       MemberService members, AccountService accounts, LedgerService ledger,
-                       AuditService audit, IdempotencyService idempotency) {
+                       MemberService members, AccountService accounts, GlAccountRegistry glAccounts,
+                       LedgerService ledger, AuditService audit, IdempotencyService idempotency) {
         this.loans = loans;
         this.installments = installments;
         this.scheduler = scheduler;
@@ -70,6 +72,7 @@ public class LoanService {
         this.mapper = mapper;
         this.members = members;
         this.accounts = accounts;
+        this.glAccounts = glAccounts;
         this.ledger = ledger;
         this.audit = audit;
         this.idempotency = idempotency;
@@ -186,17 +189,17 @@ public class LoanService {
         // account and flip the loan's state - which enforces status + maker-checker.
         // All in one transaction: any failure undoes the LOAN account we open here.
         Account savings = accounts.requireMemberAccountOfType(loan.getMemberId(), AccountType.SAVINGS);
-        Account glLoan = accounts.glAccount(AccountType.GL_LOAN_PRINCIPAL);
-        Account glCash = accounts.glAccount(AccountType.GL_CASH);
+        Long glLoanId = glAccounts.idOf(AccountType.GL_LOAN_PRINCIPAL);
+        Long glCashId = glAccounts.idOf(AccountType.GL_CASH);
 
         BigDecimal totalInterest = scheduler.totalInterest(loan.getPrincipal(), loan.getAnnualRatePercent(), loan.getTermMonths());
         Account loanAccount = accounts.openLoanAccount(loan.getMemberId());
         loan.disburse(caller.userId(), loanAccount.getId(), totalInterest);
 
         // Record the receivable, then hand the cash to the member.
-        ledger.post(new LedgerService.Posting(glLoan.getId(), loanAccount.getId(), loan.getPrincipal(),
+        ledger.post(new LedgerService.Posting(glLoanId, loanAccount.getId(), loan.getPrincipal(),
                 TransferType.LOAN_DISBURSEMENT, "Loan " + loan.getLoanNo() + " principal", caller.userId()));
-        ledger.post(new LedgerService.Posting(glCash.getId(), savings.getId(), loan.getPrincipal(),
+        ledger.post(new LedgerService.Posting(glCashId, savings.getId(), loan.getPrincipal(),
                 TransferType.LOAN_DISBURSEMENT, "Loan " + loan.getLoanNo() + " disbursed", caller.userId()));
 
         LocalDate firstDue = LocalDate.now().plusMonths(1);
@@ -232,9 +235,9 @@ public class LoanService {
         }
 
         Account savings = accounts.requireMemberAccountOfType(loan.getMemberId(), AccountType.SAVINGS);
-        Account glCash = accounts.glAccount(AccountType.GL_CASH);
-        Account glLoan = accounts.glAccount(AccountType.GL_LOAN_PRINCIPAL);
-        Account glInterest = accounts.glAccount(AccountType.GL_INTEREST_INCOME);
+        Long glCashId = glAccounts.idOf(AccountType.GL_CASH);
+        Long glLoanId = glAccounts.idOf(AccountType.GL_LOAN_PRINCIPAL);
+        Long glInterestId = glAccounts.idOf(AccountType.GL_INTEREST_INCOME);
 
         // Allocate the payment across the schedule, interest first, earliest first.
         List<LoanInstallment> schedule = installments.findByLoanIdOrderByInstallmentNoAsc(loan.getId());
@@ -252,14 +255,14 @@ public class LoanService {
 
         // The member pays from savings (may fail with INSUFFICIENT_FUNDS); then we
         // retire principal and recognise interest income - three balanced transfers.
-        ledger.post(new LedgerService.Posting(savings.getId(), glCash.getId(), amount,
+        ledger.post(new LedgerService.Posting(savings.getId(), glCashId, amount,
                 TransferType.REPAYMENT, "Loan " + loan.getLoanNo() + " repayment", caller.userId()));
         if (principalPortion.signum() > 0) {
-            ledger.post(new LedgerService.Posting(loan.getAccountId(), glLoan.getId(), principalPortion,
+            ledger.post(new LedgerService.Posting(loan.getAccountId(), glLoanId, principalPortion,
                     TransferType.REPAYMENT, "Loan " + loan.getLoanNo() + " principal", caller.userId()));
         }
         if (interestPortion.signum() > 0) {
-            ledger.post(new LedgerService.Posting(glCash.getId(), glInterest.getId(), interestPortion,
+            ledger.post(new LedgerService.Posting(glCashId, glInterestId, interestPortion,
                     TransferType.REPAYMENT, "Loan " + loan.getLoanNo() + " interest", caller.userId()));
         }
 

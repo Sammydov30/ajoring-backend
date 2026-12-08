@@ -41,10 +41,11 @@ public class AccountService {
     private final LedgerService ledger;
     private final AuditService audit;
     private final IdempotencyService idempotency;
+    private final GlAccountRegistry glAccounts;
 
     public AccountService(AccountRepository accounts, AccountMapper mapper, NubanGenerator nuban,
                           MemberService members, LedgerService ledger, AuditService audit,
-                          IdempotencyService idempotency) {
+                          IdempotencyService idempotency, GlAccountRegistry glAccounts) {
         this.accounts = accounts;
         this.mapper = mapper;
         this.nuban = nuban;
@@ -52,6 +53,7 @@ public class AccountService {
         this.ledger = ledger;
         this.audit = audit;
         this.idempotency = idempotency;
+        this.glAccounts = glAccounts;
     }
 
     @Transactional
@@ -110,9 +112,9 @@ public class AccountService {
 
     private TransactionReceipt doDeposit(AuthPrincipal caller, Long accountId, MoneyRequest request) {
         Account account = requireMemberAccount(accountId);
-        Account glCash = glAccount(AccountType.GL_CASH);
+        Long glCashId = glAccounts.idOf(AccountType.GL_CASH);
         Transfer transfer = ledger.post(new LedgerService.Posting(
-                glCash.getId(), account.getId(), request.amount(), TransferType.DEPOSIT,
+                glCashId, account.getId(), request.amount(), TransferType.DEPOSIT,
                 request.narration(), caller.userId()));
         audit.record(caller.userId(), "DEPOSIT", "account", account.getId(),
                 Map.of("amount", request.amount()), Map.of("reference", transfer.getReference()));
@@ -128,9 +130,9 @@ public class AccountService {
 
     private TransactionReceipt doWithdraw(AuthPrincipal caller, Long accountId, MoneyRequest request) {
         Account account = requireMemberAccount(accountId);
-        Account glCash = glAccount(AccountType.GL_CASH);
+        Long glCashId = glAccounts.idOf(AccountType.GL_CASH);
         Transfer transfer = ledger.post(new LedgerService.Posting(
-                account.getId(), glCash.getId(), request.amount(), TransferType.WITHDRAWAL,
+                account.getId(), glCashId, request.amount(), TransferType.WITHDRAWAL,
                 request.narration(), caller.userId()));
         audit.record(caller.userId(), "WITHDRAWAL", "account", account.getId(),
                 Map.of("amount", request.amount()), Map.of("reference", transfer.getReference()));
@@ -189,13 +191,6 @@ public class AccountService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Not a member account");
         }
         return account;
-    }
-
-    /** Resolve an internal general-ledger account by type. Part of the account module's public surface. */
-    @Transactional(readOnly = true)
-    public Account glAccount(AccountType type) {
-        return accounts.findByType(type)
-                .orElseThrow(() -> new IllegalStateException("Missing GL account: " + type));
     }
 
     /** Opens the dedicated LOAN account that holds a loan's outstanding principal. Called at disbursement. */
