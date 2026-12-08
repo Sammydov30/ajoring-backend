@@ -46,6 +46,7 @@ public class AuthService {
     private final UserMapper userMapper;
     private final ApplicationEventPublisher events;
     private final AuthProperties properties;
+    private final GoogleTokenVerifier googleVerifier;
 
     /** Pre-computed hash used to equalize timing when the email is unknown. */
     private final String decoyHash;
@@ -58,7 +59,8 @@ public class AuthService {
                        LoginRateLimiter rateLimiter,
                        UserMapper userMapper,
                        ApplicationEventPublisher events,
-                       AuthProperties properties) {
+                       AuthProperties properties,
+                       GoogleTokenVerifier googleVerifier) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
@@ -68,6 +70,7 @@ public class AuthService {
         this.userMapper = userMapper;
         this.events = events;
         this.properties = properties;
+        this.googleVerifier = googleVerifier;
         this.decoyHash = passwordEncoder.encode("decoy-password-placeholder");
     }
 
@@ -85,6 +88,42 @@ public class AuthService {
         userRepository.save(user);
         events.publishEvent(new UserRegisteredEvent(user.getId(), user.getEmail(), user.getPhone()));
         return userMapper.toResponse(user);
+    }
+
+    /**
+     * Sign in (or sign up) with a verified Google ID token. A first-time Google
+     * email creates a MEMBER account with an unusable random password - the user
+     * signs in through Google, never with a password, unless they later set one
+     * via password reset. An existing account is matched by email, linking the
+     * two logins. Issues our own token pair exactly as a password login does.
+     */
+    @Transactional
+    public TokenResponse googleSignIn(String idToken) {
+        GoogleTokenVerifier.GoogleIdentity identity = googleVerifier.verify(idToken);
+        if (!identity.emailVerified()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Your Google email address is not verified");
+        }
+        String email = normalizeEmail(identity.email());
+        OffsetDateTime now = OffsetDateTime.now();
+
+        User user = userRepository.findByEmail(email).orElseGet(() -> {
+            User created = User.create(
+                    email, null, passwordEncoder.encode(generateOpaqueToken()), EnumSet.of(Role.MEMBER));
+            userRepository.save(created);
+            events.publishEvent(new UserRegisteredEvent(created.getId(), created.getEmail(), created.getPhone()));
+            return created;
+        });
+
+        if (user.getStatus() == UserStatus.DISABLED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "This account has been disabled");
+        }
+        if (user.isLocked(now)) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS,
+                    "This account is temporarily locked. Please try again later.");
+        }
+        user.recordSuccessfulLogin();
+        return issueTokens(user, now);
     }
 
     /**

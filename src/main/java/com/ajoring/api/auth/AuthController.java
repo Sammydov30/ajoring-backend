@@ -1,6 +1,8 @@
 package com.ajoring.api.auth;
 
 import com.ajoring.api.auth.dto.ChangePasswordRequest;
+import com.ajoring.api.auth.dto.GoogleConfigResponse;
+import com.ajoring.api.auth.dto.GoogleSignInRequest;
 import com.ajoring.api.auth.dto.LoginRequest;
 import com.ajoring.api.auth.dto.PasswordResetConfirmRequest;
 import com.ajoring.api.auth.dto.PasswordResetRequest;
@@ -33,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final GoogleProperties googleProperties;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, GoogleProperties googleProperties) {
         this.authService = authService;
+        this.googleProperties = googleProperties;
     }
 
     @PostMapping("/register")
@@ -49,6 +53,19 @@ public class AuthController {
     @Operation(summary = "Log in and receive access + refresh tokens")
     public TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         return authService.login(request, clientIp(http));
+    }
+
+    @PostMapping("/google")
+    @Operation(summary = "Sign in (or sign up) with a Google ID token; returns access + refresh tokens")
+    public TokenResponse googleSignIn(@Valid @RequestBody GoogleSignInRequest request) {
+        return authService.googleSignIn(request.idToken());
+    }
+
+    @GetMapping("/google/config")
+    @Operation(summary = "Whether Google sign-in is enabled, and the public client id for the button")
+    public GoogleConfigResponse googleConfig() {
+        boolean enabled = googleProperties.configured();
+        return new GoogleConfigResponse(enabled, enabled ? googleProperties.clientId() : null);
     }
 
     @PostMapping("/refresh")
