@@ -288,6 +288,26 @@ class AccountLedgerIntegrationTest {
     }
 
     @Test
+    void unknown_endpoint_is_404_not_500() throws Exception {
+        mockMvc.perform(get("/api/v1/does-not-exist")
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code", is("NOT_FOUND")));
+    }
+
+    @Test
+    void member_can_list_their_own_accounts() throws Exception {
+        String member = approvedMemberToken("listacct@ajoring.test");
+        openAccount(member, "SAVINGS");
+        openAccount(member, "SHARES");
+
+        mockMvc.perform(get("/api/v1/accounts")
+                        .header("Authorization", "Bearer " + member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements", is(2)));
+    }
+
+    @Test
     void staff_can_list_a_members_accounts_but_a_member_cannot() throws Exception {
         String member = approvedMemberToken("multi@ajoring.test");
         openAccount(member, "SAVINGS");

@@ -200,6 +200,18 @@ class LoanLifecycleIntegrationTest {
     }
 
     @Test
+    void member_can_list_their_own_loans() throws Exception {
+        String member = approvedMemberToken("listloans@ajoring.test");
+        applyLoan(member, "60000.00", 6);
+
+        mockMvc.perform(get("/api/v1/loans?page=0&size=50")
+                        .header("Authorization", "Bearer " + member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements", is(1)))
+                .andExpect(jsonPath("$.content[0].status", is("APPLIED")));
+    }
+
+    @Test
     void a_member_cannot_view_another_members_loan() throws Exception {
         String alice = approvedMemberToken("alice-loan@ajoring.test");
         long loanId = applyLoan(alice, "80000.00", 8);
