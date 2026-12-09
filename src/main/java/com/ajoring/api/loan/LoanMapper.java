@@ -12,6 +12,7 @@ public class LoanMapper {
     public LoanResponse toResponse(Loan loan, List<LoanInstallment> schedule) {
         return new LoanResponse(
                 loan.getId(),
+                loan.getPublicId(),
                 loan.getLoanNo(),
                 loan.getMemberId(),
                 loan.getAccountId(),

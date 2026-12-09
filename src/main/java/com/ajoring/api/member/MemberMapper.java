@@ -11,6 +11,7 @@ public class MemberMapper {
     public MemberResponse toResponse(Member member) {
         return new MemberResponse(
                 member.getId(),
+                member.getPublicId(),
                 member.getMemberNo(),
                 member.getUserId(),
                 member.getFirstName(),

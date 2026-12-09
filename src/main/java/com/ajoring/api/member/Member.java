@@ -17,6 +17,7 @@ import jakarta.persistence.Version;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 /**
  * A member's profile and KYC state. References the owning user by id only
@@ -30,6 +31,9 @@ public class Member {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "public_id", nullable = false, unique = true, updatable = false)
+    private UUID publicId;
 
     @Column(name = "user_id", nullable = false, unique = true, updatable = false)
     private Long userId;
@@ -103,6 +107,7 @@ public class Member {
         OffsetDateTime now = OffsetDateTime.now();
         this.createdAt = now;
         this.updatedAt = now;
+        if (this.publicId == null) this.publicId = UUID.randomUUID();
     }
 
     @PreUpdate
@@ -160,6 +165,10 @@ public class Member {
 
     public Long getId() {
         return id;
+    }
+
+    public UUID getPublicId() {
+        return publicId;
     }
 
     public Long getUserId() {

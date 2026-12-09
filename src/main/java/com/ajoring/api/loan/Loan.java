@@ -16,6 +16,7 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 /**
  * A loan and its lifecycle. The money itself only ever moves through the ledger;
@@ -32,6 +33,9 @@ public class Loan {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "public_id", nullable = false, unique = true, updatable = false)
+    private UUID publicId;
 
     @Column(name = "loan_no", nullable = false, unique = true, length = 20)
     private String loanNo;
@@ -127,6 +131,7 @@ public class Loan {
         OffsetDateTime now = OffsetDateTime.now();
         if (this.createdAt == null) this.createdAt = now;
         this.updatedAt = now;
+        if (this.publicId == null) this.publicId = UUID.randomUUID();
     }
 
     @PreUpdate
@@ -213,6 +218,10 @@ public class Loan {
 
     public Long getId() {
         return id;
+    }
+
+    public UUID getPublicId() {
+        return publicId;
     }
 
     public String getLoanNo() {

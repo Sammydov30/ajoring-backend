@@ -6,6 +6,7 @@ import com.ajoring.api.loan.LoanStatus;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * A loan and (when it has one) its repayment schedule. The schedule is present
@@ -13,6 +14,7 @@ import java.util.List;
  */
 public record LoanResponse(
         Long id,
+        UUID publicId,
         String loanNo,
         Long memberId,
         Long accountId,
