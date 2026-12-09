@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 public record AuditLogResponse(
         Long id,
         Long actorUserId,
+        String actorEmail,
         String action,
         String entityType,
         Long entityId,

@@ -109,7 +109,11 @@ public class AccountService {
     @Transactional(readOnly = true)
     public PageResponse<TransactionLineResponse> myTransactions(AuthPrincipal caller, Pageable pageable) {
         MemberResponse me = members.getMyProfile(caller);
+        // Exclude the internal LOAN control account: its bookkeeping entries
+        // (disbursement credit, principal retirement) mirror the member's savings
+        // movements and would otherwise show the same event twice in the feed.
         List<Long> accountIds = accounts.findByMemberIdOrderByCreatedAtAsc(me.id()).stream()
+                .filter(a -> a.getType() != AccountType.LOAN)
                 .map(Account::getId).toList();
         return PageResponse.from(ledger.memberTransactions(accountIds, pageable).map(AccountService::toTransactionLine));
     }
