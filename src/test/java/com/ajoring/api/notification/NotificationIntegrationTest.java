@@ -4,6 +4,9 @@ import com.ajoring.api.TestcontainersConfiguration;
 import com.ajoring.api.auth.Role;
 import com.ajoring.api.auth.User;
 import com.ajoring.api.auth.UserRepository;
+import com.ajoring.api.settings.AppSetting;
+import com.ajoring.api.settings.AppSettingRepository;
+import com.ajoring.api.settings.SettingKey;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +46,10 @@ class NotificationIntegrationTest {
     @Autowired UserRepository userRepository;
     @Autowired UserNotificationRepository userNotificationRepository;
     @Autowired BroadcastRepository broadcastRepository;
+    @Autowired ScheduledBroadcastRepository scheduledBroadcastRepository;
     @Autowired PushTokenRepository pushTokenRepository;
+    @Autowired AppSettingRepository appSettingRepository;
+    @Autowired BroadcastService broadcastService;
     @Autowired PasswordEncoder passwordEncoder;
 
     @DynamicPropertySource
@@ -58,7 +64,11 @@ class NotificationIntegrationTest {
     void clean() {
         userNotificationRepository.deleteAll();
         broadcastRepository.deleteAll();
+        scheduledBroadcastRepository.deleteAll();
         pushTokenRepository.deleteAll();
+        // leave no birthday-setting override behind for other tests
+        appSettingRepository.findByKey(SettingKey.BROADCASTS_BIRTHDAY_ENABLED.key())
+                .ifPresent(appSettingRepository::delete);
     }
 
     @Test
@@ -191,6 +201,98 @@ class NotificationIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(saved.get().getPlatform()).isEqualTo(PushPlatform.WEB);
     }
 
+    @Test
+    void a_due_one_off_scheduled_broadcast_fires_once_then_never_again() throws Exception {
+        String admin = adminToken();
+        String member = approvedMemberToken("sched-once@ajoring.test");
+
+        String today = java.time.LocalDate.now().toString();
+        mockMvc.perform(post("/api/v1/broadcasts/scheduled")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Founders Day\",\"body\":\"Celebrating together.\","
+                                + "\"category\":\"ANNOUNCEMENT\",\"audience\":\"ALL_MEMBERS\","
+                                + "\"scheduleType\":\"ONCE\",\"sendOn\":\"" + today + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.active", is(true)));
+
+        // Not sent until the daily job runs.
+        unread(member, 0);
+
+        int fired = broadcastService.runScheduled(java.time.LocalDate.now());
+        org.assertj.core.api.Assertions.assertThat(fired).isEqualTo(1);
+        unread(member, 1);
+
+        // A second run the same day is a no-op (lastSentOn now set).
+        int again = broadcastService.runScheduled(java.time.LocalDate.now());
+        org.assertj.core.api.Assertions.assertThat(again).isZero();
+        unread(member, 1);
+    }
+
+    @Test
+    void a_paused_scheduled_broadcast_does_not_fire() throws Exception {
+        String admin = adminToken();
+        String member = approvedMemberToken("sched-paused@ajoring.test");
+
+        String today = java.time.LocalDate.now().toString();
+        String created = mockMvc.perform(post("/api/v1/broadcasts/scheduled")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Maybe\",\"body\":\"Not yet.\",\"category\":\"SYSTEM\","
+                                + "\"audience\":\"ALL_MEMBERS\",\"scheduleType\":\"ONCE\",\"sendOn\":\"" + today + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long id = objectMapper.readTree(created).get("id").asLong();
+
+        mockMvc.perform(post("/api/v1/broadcasts/scheduled/" + id + "/toggle")
+                        .header("Authorization", "Bearer " + admin)
+                        .param("active", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active", is(false)));
+
+        org.assertj.core.api.Assertions.assertThat(broadcastService.runScheduled(java.time.LocalDate.now())).isZero();
+        unread(member, 0);
+    }
+
+    @Test
+    void a_one_off_scheduled_broadcast_without_a_date_is_rejected() throws Exception {
+        String admin = adminToken();
+        mockMvc.perform(post("/api/v1/broadcasts/scheduled")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"No date\",\"body\":\"x\",\"category\":\"SYSTEM\","
+                                + "\"audience\":\"ALL_USERS\",\"scheduleType\":\"ONCE\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void a_non_admin_cannot_schedule_a_broadcast() throws Exception {
+        String member = approvedMemberToken("sched-forbidden@ajoring.test");
+        mockMvc.perform(post("/api/v1/broadcasts/scheduled")
+                        .header("Authorization", "Bearer " + member)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Hi\",\"body\":\"x\",\"category\":\"SYSTEM\","
+                                + "\"audience\":\"ALL_USERS\",\"scheduleType\":\"ANNUAL\",\"month\":1,\"day\":1}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void birthday_greetings_are_off_by_default_and_sent_only_when_enabled() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        String dob = "1990-" + String.format("%02d-%02d", today.getMonthValue(), today.getDayOfMonth());
+        String member = approvedMemberWithDob("bday@ajoring.test", dob);
+
+        // Off by default: no greeting.
+        org.assertj.core.api.Assertions.assertThat(broadcastService.runBirthdays(today)).isZero();
+        unread(member, 0);
+
+        // Enable the setting, then the birthday member gets exactly one greeting.
+        appSettingRepository.save(AppSetting.of(SettingKey.BROADCASTS_BIRTHDAY_ENABLED.key(), "true", null));
+        int sent = broadcastService.runBirthdays(today);
+        org.assertj.core.api.Assertions.assertThat(sent).isEqualTo(1);
+        unread(member, 1);
+    }
+
     // --- helpers ---
 
     private void unread(String token, int expected) throws Exception {
@@ -209,12 +311,16 @@ class NotificationIntegrationTest {
     }
 
     private String approvedMemberToken(String email) throws Exception {
+        return approvedMemberWithDob(email, "1990-01-01");
+    }
+
+    private String approvedMemberWithDob(String email, String dateOfBirth) throws Exception {
         register(email);
         String token = login(email);
         String profile = mockMvc.perform(post("/api/v1/members")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"firstName\":\"Test\",\"lastName\":\"User\",\"dateOfBirth\":\"1990-01-01\"}"))
+                        .content("{\"firstName\":\"Test\",\"lastName\":\"User\",\"dateOfBirth\":\"" + dateOfBirth + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         long memberId = objectMapper.readTree(profile).get("id").asLong();

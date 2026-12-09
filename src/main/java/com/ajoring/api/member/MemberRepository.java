@@ -24,6 +24,11 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("select m.userId from Member m")
     List<Long> findAllMemberUserIds();
 
+    /** Members whose birthday (month + day) falls on the given date, for auto-greetings. */
+    @Query(value = "SELECT * FROM members WHERE EXTRACT(MONTH FROM date_of_birth) = :month "
+            + "AND EXTRACT(DAY FROM date_of_birth) = :day", nativeQuery = true)
+    List<Member> findByBirthday(int month, int day);
+
     /** Next value of the member-number sequence (for human-friendly member numbers). */
     @Query(value = "SELECT nextval('member_no_seq')", nativeQuery = true)
     long nextMemberNoSequence();

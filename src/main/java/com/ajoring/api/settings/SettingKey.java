@@ -27,7 +27,16 @@ public enum SettingKey {
 
     WITHDRAWALS_AUTO_APPROVE_LIMIT(
             "withdrawals.auto_approve_limit", SettingType.DECIMAL, "0",
-            "Auto-approve withdrawal requests at or below this amount (0 = never auto-approve)", Set.of());
+            "Auto-approve withdrawal requests at or below this amount (0 = never auto-approve)", Set.of()),
+
+    BROADCASTS_BIRTHDAY_ENABLED(
+            "broadcasts.birthday_enabled", SettingType.BOOLEAN, "false",
+            "Automatically send a birthday greeting to members on their birthday", Set.of()),
+
+    BROADCASTS_BIRTHDAY_MESSAGE(
+            "broadcasts.birthday_message", SettingType.STRING,
+            "Wishing you a wonderful birthday from everyone at AjoRing!",
+            "The message body sent in the automatic birthday greeting", Set.of());
 
     private final String key;
     private final SettingType type;
