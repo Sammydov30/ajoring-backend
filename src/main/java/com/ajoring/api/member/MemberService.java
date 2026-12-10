@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class MemberService {
@@ -80,8 +81,8 @@ public class MemberService {
     }
 
     @Transactional(readOnly = true)
-    public MemberResponse getMember(AuthPrincipal caller, Long id) {
-        return mapper.toResponse(requireAccessibleMember(caller, id));
+    public MemberResponse getMember(AuthPrincipal caller, UUID publicId) {
+        return mapper.toResponse(requireAccessibleMember(caller, publicId));
     }
 
     /**
@@ -90,12 +91,20 @@ public class MemberService {
      * the ownership rule lives in exactly one place.
      */
     @Transactional(readOnly = true)
-    public Member requireAccessibleMember(AuthPrincipal caller, Long id) {
-        Member member = members.findById(id).orElseThrow(() -> new NotFoundException("Member not found"));
+    public Member requireAccessibleMember(AuthPrincipal caller, UUID publicId) {
+        Member member = members.findByPublicId(publicId)
+                .orElseThrow(() -> new NotFoundException("Member not found"));
         if (!member.getUserId().equals(caller.userId()) && !isStaff(caller)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "You may only access your own member profile");
         }
         return member;
+    }
+
+    /** Resolve a member's internal id from its public reference (staff lookups). */
+    @Transactional(readOnly = true)
+    public Long requireMemberIdByPublicId(UUID publicId) {
+        return members.findByPublicId(publicId).map(Member::getId)
+                .orElseThrow(() -> new NotFoundException("Member not found"));
     }
 
     @PreAuthorize("hasAnyRole('TELLER','LOAN_OFFICER','ADMIN','AUDITOR')")
@@ -127,8 +136,9 @@ public class MemberService {
 
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
-    public MemberResponse approve(AuthPrincipal caller, Long id) {
-        Member member = members.findById(id).orElseThrow(() -> new NotFoundException("Member not found"));
+    public MemberResponse approve(AuthPrincipal caller, UUID publicId) {
+        Member member = members.findByPublicId(publicId)
+                .orElseThrow(() -> new NotFoundException("Member not found"));
         Map<String, Object> before = Map.of("kycStatus", member.getKycStatus().name());
         member.approve(caller.userId());
         audit.record(caller.userId(), "KYC_APPROVE", "member", member.getId(),
@@ -139,8 +149,9 @@ public class MemberService {
 
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
-    public MemberResponse reject(AuthPrincipal caller, Long id, String reason) {
-        Member member = members.findById(id).orElseThrow(() -> new NotFoundException("Member not found"));
+    public MemberResponse reject(AuthPrincipal caller, UUID publicId, String reason) {
+        Member member = members.findByPublicId(publicId)
+                .orElseThrow(() -> new NotFoundException("Member not found"));
         Map<String, Object> before = Map.of("kycStatus", member.getKycStatus().name());
         member.reject(caller.userId(), reason);
         audit.record(caller.userId(), "KYC_REJECT", "member", member.getId(),

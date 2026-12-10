@@ -142,7 +142,7 @@ class FundingIntegrationTest {
         mockMvc.perform(post("/api/v1/payments/fund")
                         .header("Authorization", "Bearer " + member)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"accountId\":" + accountId + ",\"amount\":5000.00}"))
+                        .content("{\"accountPublicId\":\"" + publicIdOf(accountId) + "\",\"amount\":5000.00}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code", is("BUSINESS_RULE")));
     }
@@ -157,7 +157,7 @@ class FundingIntegrationTest {
         mockMvc.perform(post("/api/v1/payments/fund")
                         .header("Authorization", "Bearer " + member)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"accountId\":" + accountId + ",\"amount\":5000.00}"))
+                        .content("{\"accountPublicId\":\"" + publicIdOf(accountId) + "\",\"amount\":5000.00}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code", is("BUSINESS_RULE")));
     }
@@ -205,6 +205,10 @@ class FundingIntegrationTest {
         return accountRepository.findById(accountId).orElseThrow().getBalance();
     }
 
+    private String publicIdOf(long accountId) {
+        return accountRepository.findById(accountId).orElseThrow().getPublicId().toString();
+    }
+
     private void setSetting(String key, String value) throws Exception {
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .put("/api/v1/settings/" + key)
@@ -233,7 +237,7 @@ class FundingIntegrationTest {
                         .content("{\"firstName\":\"Test\",\"lastName\":\"User\",\"dateOfBirth\":\"1990-01-01\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        long memberId = objectMapper.readTree(profile).get("id").asLong();
+        String memberId = objectMapper.readTree(profile).get("publicId").asText();
         mockMvc.perform(post("/api/v1/members/" + memberId + "/approval")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk());

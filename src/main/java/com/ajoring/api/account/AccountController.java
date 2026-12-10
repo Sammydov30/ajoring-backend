@@ -8,6 +8,7 @@ import com.ajoring.api.account.dto.TransactionReceipt;
 import com.ajoring.api.account.dto.TransferRequest;
 import com.ajoring.api.shared.security.AuthPrincipal;
 import com.ajoring.api.shared.web.PageResponse;
+import java.util.UUID;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -53,13 +54,13 @@ public class AccountController {
 
     @GetMapping("/member/{memberId}")
     @Operation(summary = "List a member's accounts (staff)")
-    public PageResponse<AccountResponse> memberAccounts(@PathVariable Long memberId) {
+    public PageResponse<AccountResponse> memberAccounts(@PathVariable UUID memberId) {
         return accountService.listMemberAccounts(memberId);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Get an account (owner or staff)")
-    public AccountResponse get(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable Long id) {
+    public AccountResponse get(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable UUID id) {
         return accountService.getAccount(caller, id);
     }
 
@@ -75,7 +76,7 @@ public class AccountController {
     @Operation(summary = "Paged statement of an account's ledger entries (owner or staff)")
     public PageResponse<StatementLineResponse> statement(
             @AuthenticationPrincipal AuthPrincipal caller,
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @PageableDefault(size = 20) Pageable pageable) {
         return accountService.statement(caller, id, pageable);
     }
@@ -83,7 +84,7 @@ public class AccountController {
     @PostMapping("/{id}/deposit")
     @Operation(summary = "Deposit cash into a member account (teller/admin)")
     public TransactionReceipt deposit(@AuthenticationPrincipal AuthPrincipal caller,
-                                      @PathVariable Long id,
+                                      @PathVariable UUID id,
                                       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                       @Valid @RequestBody MoneyRequest request) {
         return accountService.deposit(caller, id, request, idempotencyKey);
@@ -92,7 +93,7 @@ public class AccountController {
     @PostMapping("/{id}/withdrawal")
     @Operation(summary = "Withdraw cash from a member account (teller/admin)")
     public TransactionReceipt withdraw(@AuthenticationPrincipal AuthPrincipal caller,
-                                       @PathVariable Long id,
+                                       @PathVariable UUID id,
                                        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                        @Valid @RequestBody MoneyRequest request) {
         return accountService.withdraw(caller, id, request, idempotencyKey);
@@ -102,7 +103,7 @@ public class AccountController {
     @Operation(summary = "Transfer money from the caller's account to another member's account (by NUBAN). "
             + "Send an Idempotency-Key header to make a retry safe.")
     public TransactionReceipt transfer(@AuthenticationPrincipal AuthPrincipal caller,
-                                       @PathVariable Long id,
+                                       @PathVariable UUID id,
                                        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                        @Valid @RequestBody TransferRequest request) {
         return accountService.transfer(caller, id, request, idempotencyKey);

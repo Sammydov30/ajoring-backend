@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class KycDocumentService {
@@ -36,8 +37,8 @@ public class KycDocumentService {
     }
 
     @Transactional
-    public KycDocumentResponse upload(AuthPrincipal caller, Long memberId, KycDocumentType type, MultipartFile file) {
-        Member member = memberService.requireAccessibleMember(caller, memberId);
+    public KycDocumentResponse upload(AuthPrincipal caller, UUID memberPublicId, KycDocumentType type, MultipartFile file) {
+        Member member = memberService.requireAccessibleMember(caller, memberPublicId);
 
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "A file is required");
@@ -65,17 +66,17 @@ public class KycDocumentService {
     }
 
     @Transactional(readOnly = true)
-    public List<KycDocumentResponse> list(AuthPrincipal caller, Long memberId) {
-        memberService.requireAccessibleMember(caller, memberId);
-        return documents.findByMemberIdOrderByUploadedAtDesc(memberId).stream()
+    public List<KycDocumentResponse> list(AuthPrincipal caller, UUID memberPublicId) {
+        Member member = memberService.requireAccessibleMember(caller, memberPublicId);
+        return documents.findByMemberIdOrderByUploadedAtDesc(member.getId()).stream()
                 .map(mapper::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public DownloadableDocument download(AuthPrincipal caller, Long memberId, Long documentId) {
-        memberService.requireAccessibleMember(caller, memberId);
-        KycDocument document = documents.findByIdAndMemberId(documentId, memberId)
+    public DownloadableDocument download(AuthPrincipal caller, UUID memberPublicId, Long documentId) {
+        Member member = memberService.requireAccessibleMember(caller, memberPublicId);
+        KycDocument document = documents.findByIdAndMemberId(documentId, member.getId())
                 .orElseThrow(() -> new NotFoundException("Document not found"));
         return new DownloadableDocument(storage.load(document.getStorageKey()),
                 document.getContentType(), document.getOriginalName());

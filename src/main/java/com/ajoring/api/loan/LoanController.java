@@ -6,6 +6,7 @@ import com.ajoring.api.loan.dto.RejectLoanRequest;
 import com.ajoring.api.loan.dto.RepayLoanRequest;
 import com.ajoring.api.shared.security.AuthPrincipal;
 import com.ajoring.api.shared.web.PageResponse;
+import java.util.UUID;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -60,27 +61,27 @@ public class LoanController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get a loan and its repayment schedule (owner or staff)")
-    public LoanResponse get(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable Long id) {
+    public LoanResponse get(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable UUID id) {
         return loanService.getLoan(caller, id);
     }
 
     @PostMapping("/{id}/approve")
     @Operation(summary = "Approve a loan application (loan officer/admin; never the applicant)")
-    public LoanResponse approve(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable Long id) {
+    public LoanResponse approve(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable UUID id) {
         return loanService.approve(caller, id);
     }
 
     @PostMapping("/{id}/reject")
     @Operation(summary = "Reject a loan application with a reason (loan officer/admin)")
     public LoanResponse reject(@AuthenticationPrincipal AuthPrincipal caller,
-                               @PathVariable Long id,
+                               @PathVariable UUID id,
                                @Valid @RequestBody RejectLoanRequest request) {
         return loanService.reject(caller, id, request.reason());
     }
 
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Withdraw a loan application that has not been decided (member)")
-    public LoanResponse cancel(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable Long id) {
+    public LoanResponse cancel(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable UUID id) {
         return loanService.cancel(caller, id);
     }
 
@@ -88,7 +89,7 @@ public class LoanController {
     @Operation(summary = "Disburse an approved loan to the member's savings (teller/admin). "
             + "Send an Idempotency-Key header to make a retry safe.")
     public LoanResponse disburse(@AuthenticationPrincipal AuthPrincipal caller,
-                                 @PathVariable Long id,
+                                 @PathVariable UUID id,
                                  @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         return loanService.disburse(caller, id, idempotencyKey);
     }
@@ -97,7 +98,7 @@ public class LoanController {
     @Operation(summary = "Repay a loan from the member's savings (owner or staff). "
             + "Send an Idempotency-Key header to make a retry safe.")
     public LoanResponse repay(@AuthenticationPrincipal AuthPrincipal caller,
-                              @PathVariable Long id,
+                              @PathVariable UUID id,
                               @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                               @Valid @RequestBody RepayLoanRequest request) {
         return loanService.repay(caller, id, request, idempotencyKey);

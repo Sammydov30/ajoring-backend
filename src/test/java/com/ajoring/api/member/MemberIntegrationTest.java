@@ -103,7 +103,7 @@ class MemberIntegrationTest {
     @Test
     void other_member_cannot_view_my_profile_by_id() throws Exception {
         String ownerToken = registerAndLogin("owner@ajoring.test");
-        long memberId = createProfile(ownerToken, "Owner", "One");
+        String memberId = createProfile(ownerToken, "Owner", "One");
 
         String otherToken = registerAndLogin("other@ajoring.test");
         mockMvc.perform(get("/api/v1/members/" + memberId).header("Authorization", "Bearer " + otherToken))
@@ -114,7 +114,7 @@ class MemberIntegrationTest {
     @Test
     void admin_approves_kyc() throws Exception {
         String ownerToken = registerAndLogin("kyc@ajoring.test");
-        long memberId = createProfile(ownerToken, "Kyc", "Candidate");
+        String memberId = createProfile(ownerToken, "Kyc", "Candidate");
 
         String adminToken = createAdminAndLogin("admin@ajoring.test");
         mockMvc.perform(post("/api/v1/members/" + memberId + "/approval")
@@ -127,7 +127,7 @@ class MemberIntegrationTest {
     @Test
     void member_cannot_approve_kyc() throws Exception {
         String ownerToken = registerAndLogin("self@ajoring.test");
-        long memberId = createProfile(ownerToken, "Self", "Approver");
+        String memberId = createProfile(ownerToken, "Self", "Approver");
 
         // same member (MEMBER role) attempts to approve -> role gate denies
         mockMvc.perform(post("/api/v1/members/" + memberId + "/approval")
@@ -138,7 +138,7 @@ class MemberIntegrationTest {
     @Test
     void kyc_document_upload_and_list() throws Exception {
         String token = registerAndLogin("docs@ajoring.test");
-        long memberId = createProfile(token, "Doc", "Holder");
+        String memberId = createProfile(token, "Doc", "Holder");
 
         MockMultipartFile file = new MockMultipartFile(
                 "file", "id.png", "image/png", new byte[]{1, 2, 3, 4});
@@ -180,7 +180,7 @@ class MemberIntegrationTest {
         return objectMapper.readTree(json).get("accessToken").asText();
     }
 
-    private long createProfile(String token, String first, String last) throws Exception {
+    private String createProfile(String token, String first, String last) throws Exception {
         String json = mockMvc.perform(post("/api/v1/members")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -188,6 +188,6 @@ class MemberIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         JsonNode node = objectMapper.readTree(json);
-        return node.get("id").asLong();
+        return node.get("publicId").asText();
     }
 }

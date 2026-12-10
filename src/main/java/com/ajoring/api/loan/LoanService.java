@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * The loan lifecycle, from application through maker-checker approval,
@@ -97,8 +98,8 @@ public class LoanService {
     }
 
     @Transactional
-    public LoanResponse cancel(AuthPrincipal caller, Long id) {
-        Loan loan = lockLoan(id);
+    public LoanResponse cancel(AuthPrincipal caller, UUID publicId) {
+        Loan loan = lockLoan(requireLoanId(publicId));
         requireOwner(caller, loan);
         loan.cancel();
         audit.record(caller.userId(), "LOAN_CANCEL", "loan", loan.getId(), null, Map.of("status", loan.getStatus().name()));
@@ -146,8 +147,8 @@ public class LoanService {
     }
 
     @Transactional(readOnly = true)
-    public LoanResponse getLoan(AuthPrincipal caller, Long id) {
-        Loan loan = loans.findById(id).orElseThrow(() -> new NotFoundException("Loan not found"));
+    public LoanResponse getLoan(AuthPrincipal caller, UUID publicId) {
+        Loan loan = loans.findByPublicId(publicId).orElseThrow(() -> new NotFoundException("Loan not found"));
         requireAccessible(caller, loan);
         return response(loan);
     }
@@ -156,8 +157,8 @@ public class LoanService {
 
     @PreAuthorize("hasAnyRole('LOAN_OFFICER','ADMIN')")
     @Transactional
-    public LoanResponse approve(AuthPrincipal caller, Long id) {
-        Loan loan = lockLoan(id);
+    public LoanResponse approve(AuthPrincipal caller, UUID publicId) {
+        Loan loan = lockLoan(requireLoanId(publicId));
         loan.approve(caller.userId());
         audit.record(caller.userId(), "LOAN_APPROVE", "loan", loan.getId(), null, Map.of("status", loan.getStatus().name()));
         return response(loan);
@@ -165,8 +166,8 @@ public class LoanService {
 
     @PreAuthorize("hasAnyRole('LOAN_OFFICER','ADMIN')")
     @Transactional
-    public LoanResponse reject(AuthPrincipal caller, Long id, String reason) {
-        Loan loan = lockLoan(id);
+    public LoanResponse reject(AuthPrincipal caller, UUID publicId, String reason) {
+        Loan loan = lockLoan(requireLoanId(publicId));
         loan.reject(caller.userId(), reason);
         audit.record(caller.userId(), "LOAN_REJECT", "loan", loan.getId(), null,
                 Map.of("status", loan.getStatus().name(), "reason", reason));
@@ -177,7 +178,8 @@ public class LoanService {
 
     @PreAuthorize("hasAnyRole('TELLER','ADMIN')")
     @Transactional
-    public LoanResponse disburse(AuthPrincipal caller, Long id, String idempotencyKey) {
+    public LoanResponse disburse(AuthPrincipal caller, UUID publicId, String idempotencyKey) {
+        Long id = requireLoanId(publicId);
         return idempotency.execute(caller.userId(), idempotencyKey, "loan-disburse:" + id, id,
                 200, () -> doDisburse(caller, id), LoanResponse.class);
     }
@@ -218,7 +220,8 @@ public class LoanService {
     // --- repayment (owner or staff) ---
 
     @Transactional
-    public LoanResponse repay(AuthPrincipal caller, Long id, RepayLoanRequest request, String idempotencyKey) {
+    public LoanResponse repay(AuthPrincipal caller, UUID publicId, RepayLoanRequest request, String idempotencyKey) {
+        Long id = requireLoanId(publicId);
         return idempotency.execute(caller.userId(), idempotencyKey, "loan-repay:" + id, request,
                 200, () -> doRepay(caller, id, request), LoanResponse.class);
     }
@@ -290,6 +293,12 @@ public class LoanService {
 
     private Loan lockLoan(Long id) {
         return loans.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Loan not found"));
+    }
+
+    /** Resolve a loan's internal id from its public reference. */
+    private Long requireLoanId(UUID publicId) {
+        return loans.findByPublicId(publicId).map(Loan::getId)
+                .orElseThrow(() -> new NotFoundException("Loan not found"));
     }
 
     private LoanResponse response(Loan loan) {

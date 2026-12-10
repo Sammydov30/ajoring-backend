@@ -11,6 +11,7 @@ public class AccountMapper {
     public AccountResponse toResponse(Account a) {
         return new AccountResponse(
                 a.getId(),
+                a.getPublicId(),
                 a.getAccountNo(),
                 a.getType(),
                 a.getCurrency(),

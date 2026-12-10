@@ -323,7 +323,7 @@ class NotificationIntegrationTest {
                         .content("{\"firstName\":\"Test\",\"lastName\":\"User\",\"dateOfBirth\":\"" + dateOfBirth + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        long memberId = objectMapper.readTree(profile).get("id").asLong();
+        String memberId = objectMapper.readTree(profile).get("publicId").asText();
         mockMvc.perform(post("/api/v1/members/" + memberId + "/approval")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk());

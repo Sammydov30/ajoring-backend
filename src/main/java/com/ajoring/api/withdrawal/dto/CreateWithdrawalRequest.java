@@ -6,10 +6,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /** A member's request to withdraw {@code amount} from one of their own accounts. */
 public record CreateWithdrawalRequest(
-        @NotNull Long accountId,
+        @NotNull UUID accountPublicId,
 
         @NotNull
         @DecimalMin(value = "0.01", message = "amount must be positive")

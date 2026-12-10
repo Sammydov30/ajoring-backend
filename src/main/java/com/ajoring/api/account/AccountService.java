@@ -29,6 +29,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class AccountService {
@@ -84,7 +85,8 @@ public class AccountService {
     /** List a given member's accounts. Staff only - the teller/loan desk works member-first. */
     @PreAuthorize("hasAnyRole('TELLER','LOAN_OFFICER','ADMIN','AUDITOR')")
     @Transactional(readOnly = true)
-    public PageResponse<AccountResponse> listMemberAccounts(Long memberId) {
+    public PageResponse<AccountResponse> listMemberAccounts(UUID memberPublicId) {
+        Long memberId = members.requireMemberIdByPublicId(memberPublicId);
         return asPage(accounts.findByMemberIdOrderByCreatedAtAsc(memberId));
     }
 
@@ -94,14 +96,14 @@ public class AccountService {
     }
 
     @Transactional(readOnly = true)
-    public AccountResponse getAccount(AuthPrincipal caller, Long id) {
-        return mapper.toResponse(requireAccessibleAccount(caller, id));
+    public AccountResponse getAccount(AuthPrincipal caller, UUID publicId) {
+        return mapper.toResponse(requireAccessibleAccount(caller, requireAccountId(publicId)));
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<StatementLineResponse> statement(AuthPrincipal caller, Long id, Pageable pageable) {
-        requireAccessibleAccount(caller, id);
-        var page = ledger.statement(id, pageable).map(mapper::toResponse);
+    public PageResponse<StatementLineResponse> statement(AuthPrincipal caller, UUID publicId, Pageable pageable) {
+        Account account = requireAccessibleAccount(caller, requireAccountId(publicId));
+        var page = ledger.statement(account.getId(), pageable).map(mapper::toResponse);
         return PageResponse.from(page);
     }
 
@@ -125,7 +127,8 @@ public class AccountService {
 
     @PreAuthorize("hasAnyRole('TELLER','ADMIN')")
     @Transactional
-    public TransactionReceipt deposit(AuthPrincipal caller, Long accountId, MoneyRequest request, String idempotencyKey) {
+    public TransactionReceipt deposit(AuthPrincipal caller, UUID publicId, MoneyRequest request, String idempotencyKey) {
+        Long accountId = requireAccountId(publicId);
         return idempotency.execute(caller.userId(), idempotencyKey, "deposit:" + accountId, request,
                 200, () -> doDeposit(caller, accountId, request), TransactionReceipt.class);
     }
@@ -143,7 +146,8 @@ public class AccountService {
 
     @PreAuthorize("hasAnyRole('TELLER','ADMIN')")
     @Transactional
-    public TransactionReceipt withdraw(AuthPrincipal caller, Long accountId, MoneyRequest request, String idempotencyKey) {
+    public TransactionReceipt withdraw(AuthPrincipal caller, UUID publicId, MoneyRequest request, String idempotencyKey) {
+        Long accountId = requireAccountId(publicId);
         return idempotency.execute(caller.userId(), idempotencyKey, "withdrawal:" + accountId, request,
                 200, () -> doWithdraw(caller, accountId, request), TransactionReceipt.class);
     }
@@ -164,7 +168,8 @@ public class AccountService {
      * NUBAN. Idempotent when an Idempotency-Key is supplied.
      */
     @Transactional
-    public TransactionReceipt transfer(AuthPrincipal caller, Long fromAccountId, TransferRequest request, String idempotencyKey) {
+    public TransactionReceipt transfer(AuthPrincipal caller, UUID fromAccountPublicId, TransferRequest request, String idempotencyKey) {
+        Long fromAccountId = requireAccountId(fromAccountPublicId);
         return idempotency.execute(caller.userId(), idempotencyKey, "transfer:" + fromAccountId, request,
                 200, () -> doTransfer(caller, fromAccountId, request), TransactionReceipt.class);
     }
@@ -192,6 +197,12 @@ public class AccountService {
     }
 
     // --- helpers ---
+
+    /** Resolve an account's internal id from its public reference. */
+    private Long requireAccountId(UUID publicId) {
+        return accounts.findByPublicId(publicId).map(Account::getId)
+                .orElseThrow(() -> new NotFoundException("Account not found"));
+    }
 
     private Account requireAccessibleAccount(AuthPrincipal caller, Long id) {
         Account account = accounts.findById(id).orElseThrow(() -> new NotFoundException("Account not found"));

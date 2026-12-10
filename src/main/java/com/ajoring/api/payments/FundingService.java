@@ -89,7 +89,7 @@ public class FundingService {
         if (!"APPROVED".equals(me.kycStatus())) {
             throw new BusinessException(ErrorCode.BUSINESS_RULE, "Complete KYC verification before funding your account");
         }
-        Account account = accounts.findById(request.accountId())
+        Account account = accounts.findByPublicId(request.accountPublicId())
                 .orElseThrow(() -> new NotFoundException("Account not found"));
         if (account.getMemberId() == null || !account.getMemberId().equals(me.id())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "You may only fund your own accounts");

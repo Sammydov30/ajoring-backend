@@ -6,6 +6,7 @@ import com.ajoring.api.member.dto.RejectKycRequest;
 import com.ajoring.api.member.dto.UpdateMemberRequest;
 import com.ajoring.api.shared.security.AuthPrincipal;
 import com.ajoring.api.shared.web.PageResponse;
+import java.util.UUID;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -58,8 +59,8 @@ public class MemberController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get a member by id (owner or staff)")
-    public MemberResponse getMember(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable Long id) {
+    @Operation(summary = "Get a member by public id (owner or staff)")
+    public MemberResponse getMember(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable UUID id) {
         return memberService.getMember(caller, id);
     }
 
@@ -73,14 +74,14 @@ public class MemberController {
 
     @PostMapping("/{id}/approval")
     @Operation(summary = "Approve a member's KYC (ADMIN; maker-checker)")
-    public MemberResponse approve(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable Long id) {
+    public MemberResponse approve(@AuthenticationPrincipal AuthPrincipal caller, @PathVariable UUID id) {
         return memberService.approve(caller, id);
     }
 
     @PostMapping("/{id}/rejection")
     @Operation(summary = "Reject a member's KYC (ADMIN; maker-checker)")
     public MemberResponse reject(@AuthenticationPrincipal AuthPrincipal caller,
-                                 @PathVariable Long id,
+                                 @PathVariable UUID id,
                                  @Valid @RequestBody RejectKycRequest request) {
         return memberService.reject(caller, id, request.reason());
     }

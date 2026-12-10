@@ -85,7 +85,7 @@ class ReportIntegrationTest {
     @Test
     void trial_balance_reconciles_off_real_ledger_movement() throws Exception {
         String member = approvedMemberToken("tb-member@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "50000.00").andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/reports/trial-balance").header("Authorization", "Bearer " + adminToken()))
@@ -99,7 +99,7 @@ class ReportIntegrationTest {
     @Test
     void member_portfolio_counts_members_and_aggregates_savings() throws Exception {
         String member = approvedMemberToken("mp-member@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "50000.00").andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/reports/members").header("Authorization", "Bearer " + adminToken()))
@@ -114,7 +114,7 @@ class ReportIntegrationTest {
     void loan_portfolio_reports_outstanding_balances() throws Exception {
         String member = approvedMemberToken("lp-member@ajoring.test");
         openSavings(member);
-        long loanId = applyLoan(member, "120000.00", 12);
+        String loanId = applyLoan(member, "120000.00", 12);
         approveLoan(adminToken(), loanId).andExpect(status().isOk());
         disburse(adminToken(), loanId).andExpect(status().isOk());
 
@@ -130,7 +130,7 @@ class ReportIntegrationTest {
     @Test
     void trial_balance_csv_downloads_with_csv_content_type_and_a_totals_row() throws Exception {
         String member = approvedMemberToken("csv-member@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "25000.00").andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/reports/trial-balance.csv").header("Authorization", "Bearer " + adminToken()))
@@ -171,17 +171,17 @@ class ReportIntegrationTest {
 
     // --- helpers ---
 
-    private long openSavings(String token) throws Exception {
+    private String openSavings(String token) throws Exception {
         String json = mockMvc.perform(post("/api/v1/accounts")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"SAVINGS\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(json).get("id").asLong();
+        return objectMapper.readTree(json).get("publicId").asText();
     }
 
-    private org.springframework.test.web.servlet.ResultActions deposit(String token, long accountId, String amount)
+    private org.springframework.test.web.servlet.ResultActions deposit(String token, String accountId, String amount)
             throws Exception {
         return mockMvc.perform(post("/api/v1/accounts/" + accountId + "/deposit")
                 .header("Authorization", "Bearer " + token)
@@ -189,21 +189,21 @@ class ReportIntegrationTest {
                 .content("{\"amount\":" + amount + "}"));
     }
 
-    private long applyLoan(String token, String principal, int termMonths) throws Exception {
+    private String applyLoan(String token, String principal, int termMonths) throws Exception {
         String json = mockMvc.perform(post("/api/v1/loans")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"principal\":" + principal + ",\"termMonths\":" + termMonths + ",\"purpose\":\"Business\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(json).get("id").asLong();
+        return objectMapper.readTree(json).get("publicId").asText();
     }
 
-    private org.springframework.test.web.servlet.ResultActions approveLoan(String token, long loanId) throws Exception {
+    private org.springframework.test.web.servlet.ResultActions approveLoan(String token, String loanId) throws Exception {
         return mockMvc.perform(post("/api/v1/loans/" + loanId + "/approve").header("Authorization", "Bearer " + token));
     }
 
-    private org.springframework.test.web.servlet.ResultActions disburse(String token, long loanId) throws Exception {
+    private org.springframework.test.web.servlet.ResultActions disburse(String token, String loanId) throws Exception {
         return mockMvc.perform(post("/api/v1/loans/" + loanId + "/disburse").header("Authorization", "Bearer " + token));
     }
 
@@ -216,7 +216,7 @@ class ReportIntegrationTest {
                         .content("{\"firstName\":\"Test\",\"lastName\":\"User\",\"dateOfBirth\":\"1990-01-01\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        long memberId = objectMapper.readTree(profile).get("id").asLong();
+        String memberId = objectMapper.readTree(profile).get("publicId").asText();
         mockMvc.perform(post("/api/v1/members/" + memberId + "/approval")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk());

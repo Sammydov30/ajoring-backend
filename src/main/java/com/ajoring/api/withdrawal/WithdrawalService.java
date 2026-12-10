@@ -86,7 +86,7 @@ public class WithdrawalService {
 
     @Transactional
     public WithdrawalResponse request(AuthPrincipal caller, CreateWithdrawalRequest dto, String idempotencyKey) {
-        return idempotency.execute(caller.userId(), idempotencyKey, "withdrawal-request:" + dto.accountId(), dto,
+        return idempotency.execute(caller.userId(), idempotencyKey, "withdrawal-request:" + dto.accountPublicId(), dto,
                 201, () -> doRequest(caller, dto), WithdrawalResponse.class);
     }
 
@@ -95,7 +95,7 @@ public class WithdrawalService {
         if (!"APPROVED".equals(me.kycStatus())) {
             throw new BusinessException(ErrorCode.BUSINESS_RULE, "Complete KYC verification before requesting a withdrawal");
         }
-        Account account = accounts.findById(dto.accountId())
+        Account account = accounts.findByPublicId(dto.accountPublicId())
                 .orElseThrow(() -> new NotFoundException("Account not found"));
         if (account.getMemberId() == null || !account.getMemberId().equals(me.id())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "You may only withdraw from your own accounts");

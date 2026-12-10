@@ -11,8 +11,11 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface LoanRepository extends JpaRepository<Loan, Long> {
+
+    Optional<Loan> findByPublicId(UUID publicId);
 
     Page<Loan> findByMemberIdOrderByCreatedAtDesc(Long memberId, Pageable pageable);
 

@@ -15,6 +15,7 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 /**
  * A ledger account - either a member's (SAVINGS/SHARES/LOAN) or an internal GL
@@ -29,6 +30,9 @@ public class Account {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "public_id", nullable = false, unique = true, updatable = false)
+    private UUID publicId;
 
     @Column(name = "account_no", nullable = false, unique = true, length = 10)
     private String accountNo;
@@ -83,6 +87,9 @@ public class Account {
         if (this.createdAt == null) {
             this.createdAt = OffsetDateTime.now();
         }
+        if (this.publicId == null) {
+            this.publicId = UUID.randomUUID();
+        }
     }
 
     /**
@@ -115,6 +122,10 @@ public class Account {
 
     public Long getId() {
         return id;
+    }
+
+    public UUID getPublicId() {
+        return publicId;
     }
 
     public String getAccountNo() {

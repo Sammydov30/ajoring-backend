@@ -87,7 +87,7 @@ class AccountLedgerIntegrationTest {
     @Test
     void member_opens_account_teller_deposits_and_statement_reflects_it() throws Exception {
         String memberToken = approvedMemberToken("saver@ajoring.test");
-        long accountId = openAccount(memberToken, "SAVINGS");
+        String accountId = openAccount(memberToken, "SAVINGS");
         String adminToken = adminToken();
 
         // Teller/admin deposits 5,000.00 and then withdraws 1,200.50.
@@ -98,7 +98,7 @@ class AccountLedgerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reference", org.hamcrest.Matchers.startsWith("WDR-")));
 
-        assertThat(accountRepository.findById(accountId).orElseThrow().getBalance())
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(accountId)).orElseThrow().getBalance())
                 .isEqualByComparingTo("3799.50");
 
         // The owner sees two statement lines, newest first.
@@ -116,7 +116,7 @@ class AccountLedgerIntegrationTest {
     @Test
     void withdrawal_beyond_balance_is_rejected_and_changes_nothing() throws Exception {
         String memberToken = approvedMemberToken("broke@ajoring.test");
-        long accountId = openAccount(memberToken, "SAVINGS");
+        String accountId = openAccount(memberToken, "SAVINGS");
         String adminToken = adminToken();
         deposit(adminToken, accountId, "100.00").andExpect(status().isOk());
 
@@ -124,7 +124,7 @@ class AccountLedgerIntegrationTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code", is("INSUFFICIENT_FUNDS")));
 
-        assertThat(accountRepository.findById(accountId).orElseThrow().getBalance())
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(accountId)).orElseThrow().getBalance())
                 .isEqualByComparingTo("100.00");
         assertLedgerBalanced();
     }
@@ -132,7 +132,7 @@ class AccountLedgerIntegrationTest {
     @Test
     void member_cannot_deposit_and_cannot_see_another_members_account() throws Exception {
         String aliceToken = approvedMemberToken("alice@ajoring.test");
-        long aliceAccount = openAccount(aliceToken, "SAVINGS");
+        String aliceAccount = openAccount(aliceToken, "SAVINGS");
         String bobToken = approvedMemberToken("bob@ajoring.test");
 
         // A member may not call the teller deposit endpoint.
@@ -203,11 +203,11 @@ class AccountLedgerIntegrationTest {
     @Test
     void member_transfers_to_another_member_updates_both_balances() throws Exception {
         String alice = approvedMemberToken("alice-xfer@ajoring.test");
-        long aliceId = openAccount(alice, "SAVINGS");
+        String aliceId = openAccount(alice, "SAVINGS");
         deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
 
         String bob = approvedMemberToken("bob-xfer@ajoring.test");
-        long bobId = openAccount(bob, "SAVINGS");
+        String bobId = openAccount(bob, "SAVINGS");
         String bobNo = accountNoOf(bobId, bob);
 
         transfer(alice, aliceId, bobNo, "300.00", null)
@@ -215,19 +215,19 @@ class AccountLedgerIntegrationTest {
                 .andExpect(jsonPath("$.type", is("TRANSFER")))
                 .andExpect(jsonPath("$.reference", org.hamcrest.Matchers.startsWith("TRF-")));
 
-        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("700.00");
-        assertThat(accountRepository.findById(bobId).orElseThrow().getBalance()).isEqualByComparingTo("300.00");
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(aliceId)).orElseThrow().getBalance()).isEqualByComparingTo("700.00");
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(bobId)).orElseThrow().getBalance()).isEqualByComparingTo("300.00");
         assertLedgerBalanced();
     }
 
     @Test
     void transfer_with_idempotency_key_is_safe_to_retry() throws Exception {
         String alice = approvedMemberToken("alice-idem@ajoring.test");
-        long aliceId = openAccount(alice, "SAVINGS");
+        String aliceId = openAccount(alice, "SAVINGS");
         deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
 
         String bob = approvedMemberToken("bob-idem@ajoring.test");
-        long bobId = openAccount(bob, "SAVINGS");
+        String bobId = openAccount(bob, "SAVINGS");
         String bobNo = accountNoOf(bobId, bob);
 
         String key = "transfer-key-001";
@@ -242,8 +242,8 @@ class AccountLedgerIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(objectMapper.readTree(second).get("reference").asText()).isEqualTo(firstRef);
 
-        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("800.00");
-        assertThat(accountRepository.findById(bobId).orElseThrow().getBalance()).isEqualByComparingTo("200.00");
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(aliceId)).orElseThrow().getBalance()).isEqualByComparingTo("800.00");
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(bobId)).orElseThrow().getBalance()).isEqualByComparingTo("200.00");
         assertThat(transferRepository.count()).isEqualTo(2); // 1 seed deposit + 1 transfer, not 2 transfers
         assertLedgerBalanced();
     }
@@ -251,11 +251,11 @@ class AccountLedgerIntegrationTest {
     @Test
     void idempotency_key_reuse_with_a_different_body_is_a_conflict() throws Exception {
         String alice = approvedMemberToken("alice-conf@ajoring.test");
-        long aliceId = openAccount(alice, "SAVINGS");
+        String aliceId = openAccount(alice, "SAVINGS");
         deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
 
         String bob = approvedMemberToken("bob-conf@ajoring.test");
-        long bobId = openAccount(bob, "SAVINGS");
+        String bobId = openAccount(bob, "SAVINGS");
         String bobNo = accountNoOf(bobId, bob);
 
         String key = "transfer-key-002";
@@ -266,25 +266,25 @@ class AccountLedgerIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code", is("CONFLICT")));
 
-        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("800.00");
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(aliceId)).orElseThrow().getBalance()).isEqualByComparingTo("800.00");
         assertLedgerBalanced();
     }
 
     @Test
     void member_cannot_transfer_from_another_members_account() throws Exception {
         String alice = approvedMemberToken("alice-auth@ajoring.test");
-        long aliceId = openAccount(alice, "SAVINGS");
+        String aliceId = openAccount(alice, "SAVINGS");
         deposit(adminToken(), aliceId, "1000.00").andExpect(status().isOk());
 
         String bob = approvedMemberToken("bob-auth@ajoring.test");
-        long bobId = openAccount(bob, "SAVINGS");
+        String bobId = openAccount(bob, "SAVINGS");
         String bobNo = accountNoOf(bobId, bob);
 
         // Bob tries to move money OUT of Alice's account.
         transfer(bob, aliceId, bobNo, "100.00", null)
                 .andExpect(status().isForbidden());
 
-        assertThat(accountRepository.findById(aliceId).orElseThrow().getBalance()).isEqualByComparingTo("1000.00");
+        assertThat(accountRepository.findByPublicId(java.util.UUID.fromString(aliceId)).orElseThrow().getBalance()).isEqualByComparingTo("1000.00");
     }
 
     @Test
@@ -312,7 +312,7 @@ class AccountLedgerIntegrationTest {
         String member = approvedMemberToken("multi@ajoring.test");
         openAccount(member, "SAVINGS");
         openAccount(member, "SHARES");
-        long memberId = memberIdOf(member);
+        String memberId = memberIdOf(member);
 
         mockMvc.perform(get("/api/v1/accounts/member/" + memberId)
                         .header("Authorization", "Bearer " + adminToken()))
@@ -329,7 +329,7 @@ class AccountLedgerIntegrationTest {
     @Test
     void member_sees_their_transactions_across_accounts_newest_first() throws Exception {
         String member = approvedMemberToken("txns@ajoring.test");
-        long savings = openAccount(member, "SAVINGS");
+        String savings = openAccount(member, "SAVINGS");
         deposit(adminToken(), savings, "20000.00").andExpect(status().isOk());
         deposit(adminToken(), savings, "5000.00").andExpect(status().isOk());
 
@@ -344,12 +344,12 @@ class AccountLedgerIntegrationTest {
 
     // --- helpers ---
 
-    private long memberIdOf(String token) throws Exception {
+    private String memberIdOf(String token) throws Exception {
         String json = mockMvc.perform(get("/api/v1/members/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(json).get("id").asLong();
+        return objectMapper.readTree(json).get("publicId").asText();
     }
 
     private void assertLedgerBalanced() {
@@ -374,7 +374,7 @@ class AccountLedgerIntegrationTest {
                         .content("{\"firstName\":\"Test\",\"lastName\":\"User\",\"dateOfBirth\":\"1995-04-23\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        long memberId = objectMapper.readTree(profile).get("id").asLong();
+        String memberId = objectMapper.readTree(profile).get("publicId").asText();
 
         mockMvc.perform(post("/api/v1/members/" + memberId + "/approval")
                         .header("Authorization", "Bearer " + adminToken()))
@@ -382,7 +382,7 @@ class AccountLedgerIntegrationTest {
         return token;
     }
 
-    private long openAccount(String token, String type) throws Exception {
+    private String openAccount(String token, String type) throws Exception {
         String json = mockMvc.perform(post("/api/v1/accounts")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -390,24 +390,24 @@ class AccountLedgerIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.accountNo", org.hamcrest.Matchers.hasLength(10)))
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(json).get("id").asLong();
+        return objectMapper.readTree(json).get("publicId").asText();
     }
 
-    private org.springframework.test.web.servlet.ResultActions deposit(String token, long id, String amount) throws Exception {
+    private org.springframework.test.web.servlet.ResultActions deposit(String token, String id, String amount) throws Exception {
         return mockMvc.perform(post("/api/v1/accounts/" + id + "/deposit")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\":" + amount + "}"));
     }
 
-    private org.springframework.test.web.servlet.ResultActions withdraw(String token, long id, String amount) throws Exception {
+    private org.springframework.test.web.servlet.ResultActions withdraw(String token, String id, String amount) throws Exception {
         return mockMvc.perform(post("/api/v1/accounts/" + id + "/withdrawal")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\":" + amount + "}"));
     }
 
-    private String accountNoOf(long id, String token) throws Exception {
+    private String accountNoOf(String id, String token) throws Exception {
         String json = mockMvc.perform(get("/api/v1/accounts/" + id)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -416,7 +416,7 @@ class AccountLedgerIntegrationTest {
     }
 
     private org.springframework.test.web.servlet.ResultActions transfer(
-            String token, long fromId, String toAccountNo, String amount, String idempotencyKey) throws Exception {
+            String token, String fromId, String toAccountNo, String amount, String idempotencyKey) throws Exception {
         var request = post("/api/v1/accounts/" + fromId + "/transfer")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)

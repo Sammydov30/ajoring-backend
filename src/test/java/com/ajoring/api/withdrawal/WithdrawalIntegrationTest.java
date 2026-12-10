@@ -80,7 +80,7 @@ class WithdrawalIntegrationTest {
     @Test
     void approval_required_queues_the_request_then_admin_approval_settles_it() throws Exception {
         String member = approvedMemberToken("wd-queue@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "5000.00").andExpect(status().isOk());
 
         long id = requestWithdrawal(member, savingsId, "2000.00", null)
@@ -107,7 +107,7 @@ class WithdrawalIntegrationTest {
         setSetting("withdrawals.approval_required", "false");
 
         String member = approvedMemberToken("wd-straight@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "5000.00").andExpect(status().isOk());
 
         requestWithdrawal(member, savingsId, "2000.00", null)
@@ -125,7 +125,7 @@ class WithdrawalIntegrationTest {
         setSetting("withdrawals.auto_approve_limit", "1000");
 
         String member = approvedMemberToken("wd-auto@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "5000.00").andExpect(status().isOk());
 
         // At or under the limit: settles automatically.
@@ -146,7 +146,7 @@ class WithdrawalIntegrationTest {
     @Test
     void a_request_cannot_exceed_the_available_balance_net_of_other_pending_requests() throws Exception {
         String member = approvedMemberToken("wd-available@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "1000.00").andExpect(status().isOk());
 
         // More than the whole balance: rejected outright.
@@ -168,7 +168,7 @@ class WithdrawalIntegrationTest {
     @Test
     void staff_can_reject_a_pending_request_with_a_reason() throws Exception {
         String member = approvedMemberToken("wd-reject@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "5000.00").andExpect(status().isOk());
 
         long id = idOf(requestWithdrawal(member, savingsId, "2000.00", null)
@@ -188,7 +188,7 @@ class WithdrawalIntegrationTest {
     @Test
     void member_can_cancel_their_own_pending_request_but_not_anothers() throws Exception {
         String alice = approvedMemberToken("wd-alice@ajoring.test");
-        long savingsId = openSavings(alice);
+        String savingsId = openSavings(alice);
         deposit(adminToken(), savingsId, "5000.00").andExpect(status().isOk());
         long id = idOf(requestWithdrawal(alice, savingsId, "2000.00", null)
                 .andReturn().getResponse().getContentAsString());
@@ -207,7 +207,7 @@ class WithdrawalIntegrationTest {
     @Test
     void a_member_who_is_staff_cannot_approve_their_own_request() throws Exception {
         String adminMember = staffMemberToken("wd-self@ajoring.test", Role.ADMIN);
-        long savingsId = openSavings(adminMember);
+        String savingsId = openSavings(adminMember);
         deposit(adminToken(), savingsId, "5000.00").andExpect(status().isOk());
         long id = idOf(requestWithdrawal(adminMember, savingsId, "2000.00", null)
                 .andReturn().getResponse().getContentAsString());
@@ -223,7 +223,7 @@ class WithdrawalIntegrationTest {
     @Test
     void approving_a_request_whose_funds_were_drained_fails_and_leaves_it_pending() throws Exception {
         String member = approvedMemberToken("wd-drained@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "1000.00").andExpect(status().isOk());
 
         long id = idOf(requestWithdrawal(member, savingsId, "1000.00", null)
@@ -252,7 +252,7 @@ class WithdrawalIntegrationTest {
     @Test
     void member_lists_their_own_requests_and_cannot_see_the_staff_queue() throws Exception {
         String member = approvedMemberToken("wd-list@ajoring.test");
-        long savingsId = openSavings(member);
+        String savingsId = openSavings(member);
         deposit(adminToken(), savingsId, "5000.00").andExpect(status().isOk());
         requestWithdrawal(member, savingsId, "2000.00", null).andExpect(status().isCreated());
 
@@ -279,8 +279,8 @@ class WithdrawalIntegrationTest {
         assertThat(ledgerEntryRepository.debitMinusCredit()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
-    private BigDecimal balance(long accountId) {
-        return accountRepository.findById(accountId).orElseThrow().getBalance();
+    private BigDecimal balance(String accountPublicId) {
+        return accountRepository.findByPublicId(java.util.UUID.fromString(accountPublicId)).orElseThrow().getBalance();
     }
 
     private long idOf(String json) {
@@ -291,11 +291,11 @@ class WithdrawalIntegrationTest {
         }
     }
 
-    private ResultActions requestWithdrawal(String token, long accountId, String amount, String key) throws Exception {
+    private ResultActions requestWithdrawal(String token, String accountPublicId, String amount, String key) throws Exception {
         var request = post("/api/v1/withdrawals")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"accountId\":" + accountId + ",\"amount\":" + amount + "}");
+                .content("{\"accountPublicId\":\"" + accountPublicId + "\",\"amount\":" + amount + "}");
         if (key != null) {
             request = request.header("Idempotency-Key", key);
         }
@@ -319,21 +319,21 @@ class WithdrawalIntegrationTest {
                 .andExpect(status().isOk());
     }
 
-    private ResultActions deposit(String token, long accountId, String amount) throws Exception {
+    private ResultActions deposit(String token, String accountId, String amount) throws Exception {
         return mockMvc.perform(post("/api/v1/accounts/" + accountId + "/deposit")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\":" + amount + "}"));
     }
 
-    private long openSavings(String token) throws Exception {
+    private String openSavings(String token) throws Exception {
         String json = mockMvc.perform(post("/api/v1/accounts")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"SAVINGS\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(json).get("id").asLong();
+        return objectMapper.readTree(json).get("publicId").asText();
     }
 
     private String approvedMemberToken(String email) throws Exception {
@@ -355,7 +355,7 @@ class WithdrawalIntegrationTest {
                         .content("{\"firstName\":\"Test\",\"lastName\":\"User\",\"dateOfBirth\":\"1990-01-01\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        long memberId = objectMapper.readTree(profile).get("id").asLong();
+        String memberId = objectMapper.readTree(profile).get("publicId").asText();
         mockMvc.perform(post("/api/v1/members/" + memberId + "/approval")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk());

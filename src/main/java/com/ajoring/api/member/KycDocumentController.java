@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/members/{memberId}/kyc-documents")
@@ -40,7 +41,7 @@ public class KycDocumentController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Upload a KYC document (JPEG, PNG or PDF; max 5MB)")
     public KycDocumentResponse upload(@AuthenticationPrincipal AuthPrincipal caller,
-                                      @PathVariable Long memberId,
+                                      @PathVariable UUID memberId,
                                       @RequestParam("type") KycDocumentType type,
                                       @RequestParam("file") MultipartFile file) {
         return documentService.upload(caller, memberId, type, file);
@@ -49,14 +50,14 @@ public class KycDocumentController {
     @GetMapping
     @Operation(summary = "List a member's KYC documents")
     public List<KycDocumentResponse> list(@AuthenticationPrincipal AuthPrincipal caller,
-                                          @PathVariable Long memberId) {
+                                          @PathVariable UUID memberId) {
         return documentService.list(caller, memberId);
     }
 
     @GetMapping("/{documentId}/content")
     @Operation(summary = "Download a KYC document's file")
     public ResponseEntity<Resource> download(@AuthenticationPrincipal AuthPrincipal caller,
-                                             @PathVariable Long memberId,
+                                             @PathVariable UUID memberId,
                                              @PathVariable Long documentId) {
         DownloadableDocument doc = documentService.download(caller, memberId, documentId);
         MediaType mediaType = doc.contentType() != null
