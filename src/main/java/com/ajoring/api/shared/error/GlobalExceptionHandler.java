@@ -49,6 +49,19 @@ public class GlobalExceptionHandler {
         return problem(ErrorCode.VALIDATION_ERROR, "Validation failed", errors);
     }
 
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex) {
+        // A path or query parameter that cannot be converted to its declared type
+        // (e.g. a non-UUID id such as "undefined") is a bad request from the client,
+        // not a server error - so it is a 400, never a 500.
+        Class<?> required = ex.getRequiredType();
+        String expected = required != null ? required.getSimpleName() : "value";
+        Map<String, String> errors = new HashMap<>();
+        errors.put(ex.getName(), "must be a valid " + expected);
+        return problem(ErrorCode.VALIDATION_ERROR, "Validation failed", errors);
+    }
+
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
     public ProblemDetail handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
         // Thrown by method-level @PreAuthorize (reaches MVC, not the security filter).

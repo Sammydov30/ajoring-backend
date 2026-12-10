@@ -75,6 +75,15 @@ class HardeningIntegrationTest {
     }
 
     @Test
+    void malformed_uuid_path_variable_is_a_bad_request_not_a_server_error() throws Exception {
+        // A client that sends a non-UUID id (e.g. "undefined") must get a clean 400,
+        // never a 500 that looks like an outage.
+        mockMvc.perform(get("/api/v1/loans/undefined").header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code", is("VALIDATION_ERROR")));
+    }
+
+    @Test
     void gl_account_ids_are_cached_in_redis() throws Exception {
         Cache cache = cacheManager.getCache(CacheConfig.GL_ACCOUNT_IDS);
         assertThat(cache).isNotNull();
